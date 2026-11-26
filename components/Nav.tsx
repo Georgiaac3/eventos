@@ -3,8 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { signOut, supabase } from "@/lib/supabase";
 import { ThemeToggle } from "./ThemeToggle";
+
+/** Developer mode only (no Supabase login): delete the dev user's data and go back to sign-up. */
+async function startOver() {
+  if (!window.confirm("Start over? This deletes your profile, sign-ups, settings and linked calendars for the dev user.")) return;
+  try {
+    await api("reset", {});
+    window.location.href = "/onboarding"; // full reload so no old state lingers
+  } catch (e) {
+    window.alert(`Couldn't reset: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 
 const LINKS = [
   ["/", "For you", ["/"]],
@@ -41,6 +53,7 @@ export function Nav() {
         </Link>
       ))}
       {email && <button className="link" title={email} onClick={signOut}>Sign out</button>}
+      {!supabase && <button className="link" title="Developer mode: wipe the dev user and sign up again" onClick={startOver}>Start over</button>}
       <ThemeToggle />
     </nav>
   );
