@@ -29,6 +29,9 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
     post({ action: "signup" });
   }
 
+  // The price sits in the meta line, so "Free" isn't repeated as a category.
+  const cats = (ev.categories ?? []).filter((c) => !(c === "free" && ev.price));
+
   const tag =
     signup?.status === "confirmed" ? <span className="tag good">Going{signup.simulated ? " · dry-run" : ""}</span>
     : signup?.status === "held" ? <span className="tag hot">Spot saved</span>
@@ -53,11 +56,10 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
         <a className="title" href={ev.url} target="_blank" rel="noreferrer">{ev.title}</a>
         <div className="meta">
           {w.time}
+          {ev.price ? <> · <span className="price">{ev.price}</span></> : ""}
           {ev.location ? ` · ${ev.location}` : ""}
         </div>
-        {ev.categories && ev.categories.length > 0 && (
-          <div className="cats">{ev.categories.map((c) => CATEGORIES[c] ?? c).join(" · ")}</div>
-        )}
+        {cats.length > 0 && <div className="cats">{cats.map((c) => CATEGORIES[c] ?? c).join(" · ")}</div>}
         {item.reason && <div className="why">{item.reason}</div>}
         {(tag || err) && <div className="tags">{tag}{err && <span className="err">{err}</span>}</div>}
       </div>

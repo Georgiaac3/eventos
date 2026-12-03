@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from .base import UA, RegisterResult, needs_action
+from .base import UA, RegisterResult, needs_action, price_from_text
 
 
 def _meta(page: str, prop: str) -> str | None:
@@ -18,7 +18,16 @@ def _meta(page: str, prop: str) -> str | None:
     return htmllib.unescape(m.group(1)) if m else None
 
 
-BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+def _full_description(page: str) -> str | None:
+    """The invite's whole description from its page data (og:description is cut short)."""
+    m = re.search(r'"description"\s*:\s*("(?:[^"\\]|\\.)*")', page)
+    try:
+        return json.loads(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+BROWSER_UA ="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 CITY = {"boston": "bos", "cambridge": "bos", "somerville": "bos", "new york": "nyc", "nyc": "nyc", "los angeles": "la",
         "san francisco": "sf", "sf": "sf", "washington": "dc", "dc": "dc", "chicago": "chi", "london": "lon",
         "miami": "mia", "austin": "atx"}
@@ -51,6 +60,7 @@ def _from_explore(e: dict) -> dict | None:
         "externalId": e["id"],
         "title": e.get("title") or "Partiful event",
         "description": (e.get("description") or "")[:1200],
+        "price": price_from_text(e.get("description")),  # Partiful has no ticket price; hosts write it in
         "url": f"https://partiful.com/e/{e['id']}",
         "start": e["startDate"],
         "end": e.get("endDate"),
@@ -113,13 +123,13 @@ class Partiful:
                 "externalId": eid.group(1) if eid else url,
                 "title": _meta(page, "og:title") or "Partiful event",
                 "description": _meta(page, "og:description") or "",
+                "price": price_from_text(_full_description(page) or _meta(page, "og:description")),
                 "url": url,
                 "start": start.group(1),
                 "end": end.group(1) if end else None,
                 "imageUrl": _meta(page, "og:image"),
                 "tags": ["partiful", "social"],
                 "category": "personal",
-                "isFree": True,
                 "registered": int(going.group(1)) if going else None,
                 "capacity": int(cap.group(1)) if cap else None,
             })
