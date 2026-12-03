@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "sh scripts/dev.sh",
-    "dev:api": ".venv/bin/uvicorn backend.app:app --reload --port 8000",
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "node scripts/venv.mjs uvicorn backend.app:app --reload --port 8000",
     "dev:web": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:migrate": ".venv/bin/alembic upgrade head",
-    "db:revision": ".venv/bin/alembic revision --autogenerate -m"
+    "db:migrate": "node scripts/venv.mjs alembic upgrade head",
+    "db:revision": "node scripts/venv.mjs alembic revision --autogenerate -m"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

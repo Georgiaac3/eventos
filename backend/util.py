@@ -23,8 +23,9 @@ def uid() -> str:
 
 
 def fmt_local(iso: str, tz: str) -> str:
+    """'Thu Dec 3, 6:00 PM'. Built by hand: strftime's %-d / %-I (no leading zero) don't exist on Windows."""
     d = parse_iso(iso).astimezone(ZoneInfo(tz))
-    return d.strftime("%a %b %-d, %-I:%M %p")
+    return f"{d:%a %b} {d.day}, {d.hour % 12 or 12}:{d:%M %p}"
 
 
 def words(s: str) -> list[str]:
