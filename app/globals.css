@@ -479,3 +479,21 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 :root[data-theme="dark"] { --cal-mine: #a1927c; --cal-mine-bg: #2a231c; }
 @media (max-width: 640px) { .legend { display: none; } .cal-scroll { max-height: 520px; } }
 @media (max-width: 640px) { .cal-title { font-size: 14px; margin-left: 4px; } .cal-nav { gap: 2px; } }
+
+/* ── confirm dialog (components/ConfirmDialog.tsx) ── */
+.confirm {
+  width: min(400px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--bg); color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .18);
+}
+.confirm[open] { animation: fade .2s ease both; }
+.confirm::backdrop { background: color-mix(in srgb, var(--ink) 22%, transparent); backdrop-filter: blur(2px); }
+.confirm-body { padding: 22px 22px 18px; }
+.confirm-title { font-family: var(--serif); font-weight: 400; font-size: 24px; line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 10px; }
+.confirm-event { font-weight: 500; line-height: 1.35; margin: 0; }
+.confirm-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.confirm-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 20px; }
+.confirm-actions .text { padding: 6px 12px; border-radius: 999px; }
+/* The dialog focuses Cancel when it opens; a soft ring instead of the browser's hard box. */
+.confirm-actions button { outline: none; }
+.confirm-actions button:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent); }
+.pill.danger { background: var(--accent); color: var(--bg); }
