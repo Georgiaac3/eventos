@@ -9,6 +9,7 @@ from .audience import eligible, restricted_to
 from .categorize import categorize_events, ordered
 from .connectors import CONNECTORS, LABEL, connector_for
 from .hotness import hotness
+from .images import find_images
 from datetime import datetime, timedelta, timezone
 
 from .ics import default_end, expand, fetch_ics
@@ -59,6 +60,8 @@ def sync_all(state: dict[str, Any], tag: bool = True) -> dict[str, Any]:
                                                 categoriesV=prev.get("categoriesV"))
                 if prev and "audienceV" in prev:
                     state["events"][eid].update(audience=prev.get("audience", []), audienceV=prev["audienceV"])
+                if prev and prev.get("imageTried") and not raw.get("imageUrl"):  # picture found later (images.py); keep it
+                    state["events"][eid].update(imageUrl=prev.get("imageUrl"), logoUrl=prev.get("logoUrl"), imageTried=True)
                 if raw.get("registered") is not None or raw.get("spotsRemaining") is not None or raw.get("soldOut"):
                     state["snapshots"].setdefault(eid, []).append(
                         {"at": seen, "registered": raw.get("registered"), "spotsRemaining": raw.get("spotsRemaining"), "soldOut": raw.get("soldOut")})
@@ -95,12 +98,21 @@ def sync_all(state: dict[str, Any], tag: bool = True) -> dict[str, Any]:
 
 
 def tag_events(state: dict[str, Any]) -> None:
-    """Categorize new events (fetches their pages and asks Claude, so it takes a few seconds)."""
-    try:
-        categorize_events(state)
-    except Exception as e:  # categories are a nice-to-have; never fail the sync over them
+    """Categorize new events and find pictures for those without one (fetches pages and asks Claude, so it takes a
+    few seconds). Both are nice-to-haves: a failure is noted in the sync log, never raised."""
+    def note(what: str, e: Exception) -> None:
         if state.get("lastSync"):
-            state["lastSync"]["results"].append({"platform": "categories", "ok": False, "count": 0, "error": str(e)})
+            state["lastSync"]["results"].append({"platform": what, "ok": False, "count": 0, "error": str(e)})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:  # independent: run side by side
+        jobs = {"categories": pool.submit(categorize_events, state), "images": pool.submit(find_images, state)}
+    for what, job in jobs.items():
+        if job.exception():
+            note(what, job.exception())
+    if not jobs["images"].exception():  # applied after both finish: the categorizer rewrites event records too
+        for eid, fields in jobs["images"].result().items():
+            if eid in state["events"]:
+                state["events"][eid] = {**state["events"][eid], **fields}
 
 
 def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str, Any]]:

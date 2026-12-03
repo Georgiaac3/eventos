@@ -28,14 +28,16 @@ def feedback(s: dict[str, Any]) -> str:
 HOW_TOOLS = """- The current event list is in the first message; call list_events only if you need a different scope. Use get_event when a title alone isn't enough, and check_calendar before committing them to anything.
 - Call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn.
 - Rate the events you look at with rate_events; that orders their feed."""
+HOW_ASK = """- The current event list, with the start of each description, is in the first message; call list_events only if you need a different scope. Use get_event only when that isn't enough, and check_calendar before recommending or committing them to anything.
+- They're waiting for your answer: use as few tools as you need, and call independent tools together in one turn (e.g. check_calendar and get_event at once) rather than one per turn."""
 HOW_ONE_CALL = """- Everything you need is in the first message: each event's details, whether it's hot, and whether it clashes with their calendar. You can't call tools; answer once, as JSON, and the app carries out your decisions.
 - Rate every event in the list (ratings); that orders their feed."""
 
 
-def system_prompt(s: dict[str, Any], one_call: bool = False) -> str:
-    """one_call: for the one-request scan (answers as JSON) instead of the tool loop."""
+def system_prompt(s: dict[str, Any], one_call: bool = False, ask: bool = False) -> str:
+    """one_call: for the one-request scan (answers as JSON) instead of the tool loop. ask: for answering a question."""
     p = s["profile"]
-    how = HOW_ONE_CALL if one_call else HOW_TOOLS
+    how = HOW_ONE_CALL if one_call else HOW_ASK if ask else HOW_TOOLS
     verbs = (("add it to sign_ups", "add an alert", "remember", "summary") if one_call
              else ("sign_up", "notify", "remember", ""))
     notes = "\n".join(f"- {n}" for n in s["agentNotes"]) or "- (nothing yet)"

@@ -7,6 +7,7 @@ import html as htmllib
 import json
 import re
 import time
+from urllib.parse import quote
 
 import httpx
 
@@ -47,6 +48,18 @@ def _walk_events(o, out: dict):
             _walk_events(v, out)
 
 
+def _image(img) -> str | None:
+    """The event's picture as Partiful's own pages load it. Uploads go through its image CDN (the raw storage link in
+    the data answers 403); built-in poster designs already have a public link."""
+    if not isinstance(img, dict):
+        return None
+    path = (img.get("upload") or {}).get("path")
+    if path:
+        return f"https://partiful.imgix.net/{quote(path)}?w=800&h=800&fit=clip"
+    url = img.get("url") or ""
+    return url if url.startswith("https://") and "firebasestorage" not in url else None
+
+
 def _from_explore(e: dict) -> dict | None:
     if e.get("status") not in (None, "PUBLISHED") or e.get("isPublic") is False:
         return None
@@ -69,6 +82,7 @@ def _from_explore(e: dict) -> dict | None:
         "host": e.get("hostName"),
         "tags": ["partiful", "social"],
         "category": "personal",
+        "imageUrl": _image(e.get("image")),
         "registered": going,
         "interested": interested,
         "waitlist": waitlist > 0,

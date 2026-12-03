@@ -72,6 +72,7 @@ def _from_search(e: dict) -> dict | None:
         "location": "Online" if e.get("is_online_event") else ", ".join(x for x in [venue.get("name"), addr.get("city")] if x) or None,
         "host": None,
         "tags": [t.get("display_name") for t in e.get("tags") or [] if t.get("display_name")][:4],
+        "imageUrl": (e.get("image") or {}).get("url") or ((e.get("image") or {}).get("original") or {}).get("url"),
         "nearCapacity": any(s in HOT_SIGNALS for s in signals),
         "signals": list(dict.fromkeys(SIGNAL_LABEL[s] for s in signals if s in SIGNAL_LABEL)),
     }

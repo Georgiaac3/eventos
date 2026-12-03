@@ -18,6 +18,8 @@ export interface EventItem {
   platform: Platform;
   title: string;
   url: string;
+  imageUrl?: string | null; // cover picture: from the platform, the feed, or the event page's preview image
+  logoUrl?: string | null; // Sloan Groups: the host club's logo, shown on the colored cover
   start: string;
   end?: string | null;
   location?: string | null;
@@ -173,9 +175,7 @@ export interface AppState {
   /** Events limited to other Sloan programs: left out of the feed, shown on request. */
   otherPrograms?: FeedItem[];
   signups: Record<string, Signup>;
-  events: Record<string, EventItem>;
   notifications: { id: string; at: string; kind: string; title: string; body: string; eventIds: string[]; read: boolean }[];
-  digests: { id: string; at: string; eventIds: string[]; intro?: string }[];
   agentRuns: AgentRun[];
   agentNotes: string[];
   lastSync: { at: string; results: { platform: string; ok: boolean; count: number; error?: string | null }[] } | null;
@@ -250,6 +250,51 @@ export function useReviewing(onDone?: () => void): boolean {
 export async function scan(): Promise<void> {
   const r = await api<{ agentPending?: boolean }>("scan", {});
   if (r.agentPending) startReview();
+}
+
+/** One line of the streamed "Ask" answer (see post_ask in backend/app.py). */
+export type AskEvent =
+  | { type: "status"; text: string }
+  | { type: "text"; text: string }
+  | { type: "clear" }
+  | { type: "done"; run: AgentRun };
+
+/** Ask the agent; `onEvent` gets the answer as it's written. Resolves with the finished run. */
+export async function askStream(message: string, onEvent: (e: AskEvent) => void): Promise<AgentRun> {
+  const token = await accessToken();
+  const res = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ message }),
+    cache: "no-store",
+  });
+  if (res.status === 401) {
+    window.location.href = "/login";
+    throw new Error("Sign in first.");
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail ?? `Request failed (${res.status})`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  let run: AgentRun | null = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const e = JSON.parse(line) as AskEvent;
+      if (e.type === "done") run = e.run;
+      onEvent(e);
+    }
+  }
+  if (!run) throw new Error("The answer was cut off. Try again.");
+  return run;
 }
 
 /** Fetches /api/state; `refresh()` re-fetches after a mutation. */

@@ -11,9 +11,11 @@ The prompt lives in prompt.py; the tools and their hard limits live in tools.py.
 from __future__ import annotations
 
 import json
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Callable
 
 import anthropic
+from anthropic.types.beta import BetaTextBlock, BetaToolUseBlock
 
 from . import config
 from .prompt import system_prompt, user_message
@@ -21,6 +23,9 @@ from .tools import ToolRunner, tools_for
 from .util import now_iso, uid
 
 MAX_TURNS = 20
+# "low" was no faster to the first words than "medium" in testing (most of the wait is the round trips), so "Ask"
+# keeps the better answers.
+ASK_EFFORT = "medium"
 
 
 def client() -> anthropic.Anthropic:
@@ -109,12 +114,63 @@ def run_scan(state: dict[str, Any]) -> dict[str, Any] | None:
     return record
 
 
-def run_agent(state: dict[str, Any], trigger: str, request: str | None = None) -> dict[str, Any]:
-    """trigger: 'scan' | 'digest' | 'ask'. Mutates state; returns the run record."""
+def _stream_turn(c: anthropic.Anthropic, kw: dict[str, Any], emit: Callable[[dict[str, Any]], None]) -> Any:
+    """One streamed request: passes the words on as they're written and returns the finished message (its content and
+    stop_reason), like messages.create would.
+
+    The SDK's own stream helper rebuilds the message from the events and fails ("list index out of range") on events
+    some gateways send: Parley forwards a thinking block's signature_delta with index -1 and no block start. So the
+    raw events are read here, keeping text and tool calls and skipping pieces of blocks that never started (thinking,
+    which isn't needed)."""
+    blocks: dict[int, dict[str, Any]] = {}
+    stop_reason = None
+    for ev in c.beta.messages.create(**kw, stream=True):
+        if ev.type == "content_block_start":
+            b = ev.content_block
+            if b.type == "text":
+                blocks[ev.index] = {"type": "text", "text": b.text or ""}
+            elif b.type == "tool_use":
+                blocks[ev.index] = {"type": "tool_use", "id": b.id, "name": b.name, "json": ""}
+        elif ev.type == "content_block_delta" and ev.index in blocks:
+            block, d = blocks[ev.index], ev.delta
+            if d.type == "text_delta" and block["type"] == "text":
+                block["text"] += d.text
+                emit({"type": "text", "text": d.text})
+            elif d.type == "input_json_delta" and block["type"] == "tool_use":
+                block["json"] += d.partial_json
+        elif ev.type == "message_delta":
+            stop_reason = ev.delta.stop_reason or stop_reason
+    content: list[Any] = []
+    for _, b in sorted(blocks.items()):
+        if b["type"] == "text":
+            content.append(BetaTextBlock(type="text", text=b["text"]))
+        else:
+            content.append(BetaToolUseBlock(type="tool_use", id=b["id"], name=b["name"], input=json.loads(b["json"] or "{}")))
+    return SimpleNamespace(content=content, stop_reason=stop_reason)
+
+
+# What the person sees while a tool runs (streamed "Ask" answers).
+TOOL_STATUS = {
+    "list_events": "Looking through events…", "get_event": "Reading the event details…",
+    "check_calendar": "Checking your calendar…", "rate_events": "Rating events for you…", "sign_up": "Signing you up…",
+    "notify": "Sending an alert…", "send_digest": "Putting your digest together…", "remember": "Noting that for next time…",
+}
+
+
+def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
+              on_event: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+    """trigger: 'scan' | 'digest' | 'ask'. Mutates state; returns the run record.
+
+    on_event (for streaming the answer to the page) receives, as they happen:
+      {"type": "text", "text": "<next words>"}   the answer as Claude writes it
+      {"type": "status", "text": "Checking your calendar…"}   a tool is running
+      {"type": "clear"}   the words so far were thinking aloud before using tools: drop them, the answer comes next
+    """
+    emit = on_event or (lambda e: None)
     run = ToolRunner(state, trigger)
     # The event list goes in the first message, so the model doesn't spend a round trip calling list_events.
     if trigger == "ask":
-        listing = f"Upcoming events (list_events scope=all):\n{run.t_list_events('all', 80)}"
+        listing = f"Upcoming events (list_events scope=all):\n{run.t_list_events('all', 80, about=True)}"
     else:
         listing = (f"Hot events (list_events scope=hot):\n{run.t_list_events('hot', 30)}\n\n"
                    f"New events (list_events scope=unseen):\n{run.t_list_events('unseen', 60)}")
@@ -122,24 +178,21 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None) -
         {"type": "text", "text": f"{user_message(state, trigger, request)}\n\n{listing}", "cache_control": {"type": "ephemeral"}}]}]
     tools = tools_for(trigger)
     # Scheduled scans and digests use the faster model at low effort; a person waiting on "Ask" gets the main model.
-    model, effort = (config.ANTHROPIC_MODEL, "medium") if trigger == "ask" else (config.AGENT_FAST_MODEL, "low")
+    model, effort = (config.ANTHROPIC_MODEL, ASK_EFFORT) if trigger == "ask" else (config.AGENT_FAST_MODEL, "low")
     # Tools + system prompt are the same on every turn: cache them.
-    system = [{"type": "text", "text": system_prompt(state), "cache_control": {"type": "ephemeral"}}]
+    system = [{"type": "text", "text": system_prompt(state, ask=trigger == "ask"), "cache_control": {"type": "ephemeral"}}]
     extra: dict[str, Any] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if config.ANTHROPIC_FALLBACKS else {}
 
     record = {"id": uid(), "at": now_iso(), "trigger": trigger, "request": request, "steps": run.steps, "summary": "", "error": None}
     def loop() -> None:
         c = client()
         for _ in range(MAX_TURNS):
-            resp = c.beta.messages.create(
-                model=model,
-                max_tokens=16000,
-                system=system,
-                tools=tools,
-                messages=messages,
-                output_config={"effort": effort},
-                **extra,
-            )
+            kw = dict(model=model, max_tokens=16000, system=system, tools=tools, messages=messages,
+                      output_config={"effort": effort}, **extra)
+            if on_event:  # stream, passing the words on as they're written
+                resp = _stream_turn(c, kw, emit)
+            else:
+                resp = c.beta.messages.create(**kw)
             messages.append({"role": "assistant", "content": resp.content})
             if resp.stop_reason == "pause_turn":
                 continue
@@ -150,7 +203,12 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None) -
             if resp.stop_reason != "tool_use" or not uses:
                 record["summary"] = "\n".join(b.text for b in resp.content if b.type == "text").strip()
                 return
-            results = [{"type": "tool_result", "tool_use_id": u.id, "content": run.call(u.name, dict(u.input))} for u in uses]
+            if any(b.type == "text" and b.text.strip() for b in resp.content):
+                emit({"type": "clear"})
+            results = []
+            for u in uses:
+                emit({"type": "status", "text": TOOL_STATUS.get(u.name, "Working on it…")})
+                results.append({"type": "tool_result", "tool_use_id": u.id, "content": run.call(u.name, dict(u.input))})
             # Cache the conversation so far, so the next turn only processes what's new. Only the latest turn keeps a
             # marker (the API allows 4: tools+system, the first message, this one).
             for m in messages[1:]:

@@ -84,6 +84,10 @@ a { color: inherit; text-decoration: none; }
 .ask button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 .answer { position: relative; margin: 14px 0 0; padding: 14px 44px 14px 18px; border-radius: 12px; background: var(--hover); font-size: 14px; line-height: 1.6; }
 .answer .close { position: absolute; top: 8px; right: 8px; }
+.answer-status { color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
+.answer .md + .answer-status { margin-top: 8px; }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .answer-status { animation: none; } }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 10px; }
@@ -153,6 +157,67 @@ a { color: inherit; text-decoration: none; }
   .more { margin-left: 60px; } /* 48px date column + 12px gap on phones */
   .date .md { font-size: 14px; }
 }
+
+/* ── event cards (home) ──────────────── */
+/* Boxes in a grid, a cover picture on top: the layout of event sites like Eventbrite or Partiful. */
+:root { --card: #f8f3ea; }
+:root[data-theme="dark"] { --card: #18130f; }
+.page:has(.cards) { max-width: 1120px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px 20px; margin-top: 20px; }
+.card {
+  display: flex; flex-direction: column; min-width: 0; border-radius: 14px; overflow: hidden; background: var(--card);
+  box-shadow: 0 0 0 1px var(--line); transition: transform .15s, box-shadow .15s;
+}
+.card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgba(0, 0, 0, .08); }
+.cover { position: relative; aspect-ratio: 2 / 1; background: var(--hover); }
+.cover-link { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
+.cover img.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(18px) saturate(1.15); transform: scale(1.2); }
+.cover img.fg { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; }
+/* No picture: a poster in the platform's color with the title, and the host club's logo when there is one (Sloan). */
+.poster {
+  display: flex; align-items: flex-end; gap: 12px; width: 100%; height: 100%; padding: 14px 16px 12px 16px; color: #fff;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 85%, #000), color-mix(in srgb, var(--pc) 45%, #000));
+}
+.cover .poster .logo {
+  flex: none; width: 56px; height: 56px; object-fit: contain; padding: 4px; border-radius: 10px; background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+}
+.poster-title {
+  font-family: var(--serif); font-size: 19px; line-height: 1.15; letter-spacing: -0.01em; min-width: 0;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.date-badge {
+  position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; align-items: center; min-width: 42px;
+  padding: 4px 8px 5px; border-radius: 10px; background: var(--bg); color: var(--ink); line-height: 1.1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.date-badge .m { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.date-badge .d { font-size: 18px; font-weight: 700; }
+.cover-tag { position: absolute; right: 10px; bottom: 10px; }
+.cover-tag .tag { background: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.cover-tag .tag.hot { background: var(--accent); color: #fff; }
+.cover .hide {
+  position: absolute; right: 8px; top: 8px; background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--ink);
+  opacity: 0; transition: opacity .15s;
+}
+.card:hover .hide, .cover .hide:focus-visible { opacity: 1; }
+@media (hover: none) { .cover .hide { opacity: 1; } }
+.cover .hide:hover:not(:disabled) { background: var(--bg); }
+.card-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; padding: 12px 14px 14px; }
+.when { font-size: 13px; font-weight: 600; color: var(--accent); }
+.card .title {
+  font-size: 16px; font-weight: 600; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card .title:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+.place { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .origin { margin: 6px 0 0; }
+.card .why { margin-top: 6px; }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; }
+.card-foot .price { font-size: 14px; font-weight: 600; }
+.card-actions { display: flex; align-items: center; gap: 12px; }
+.callout .cards { margin: 12px 0 16px; }
+.cards + .more { margin: 28px auto 0; }
 
 /* ── buttons ─────────────────────────── */
 button, .btn {

@@ -203,5 +203,7 @@ class ToolRunner:
 
 
 def tools_for(trigger: str) -> list[dict[str, Any]]:
-    """send_digest is only offered on digest and ask runs."""
-    return TOOLS + ([DIGEST_TOOL] if trigger != "scan" else [])
+    """send_digest is only offered on digest and ask runs. "Ask" has no rate_events: rating is the scan's job, and
+    leaving it out saves a round trip before the answer."""
+    tools = [t for t in TOOLS if not (trigger == "ask" and t["name"] == "rate_events")]
+    return tools + ([DIGEST_TOOL] if trigger != "scan" else [])

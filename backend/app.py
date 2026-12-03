@@ -1,13 +1,17 @@
 """Eventos API (FastAPI). Served at /api/* — by uvicorn locally, by Vercel's Python runtime in production."""
 from __future__ import annotations
 
+import json
+import queue
+import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Literal
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import config, store
@@ -18,7 +22,7 @@ from .connectors import LABEL
 from .ics import build_ics
 from .calibrate import USER_BOOST, pick_uncertain
 from .rank import profile_hash, score_events
-from .util import now_iso
+from .util import now_iso, ts
 
 app = FastAPI(title="Eventos API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
@@ -65,7 +69,8 @@ def _plans(s: dict[str, Any]) -> list[dict[str, Any]]:
 
 # The event fields the pages show (EventItem in lib/api.ts). Descriptions, tags and platform extras stay on the server:
 # they were most of the /api/state response, and only the agent reads them.
-PAGE_FIELDS = ("id", "platform", "title", "url", "start", "end", "location", "host", "price", "category", "categories", "soldOut")
+PAGE_FIELDS = ("id", "platform", "title", "url", "imageUrl", "logoUrl", "start", "end", "location", "host", "price", "category", "categories",
+               "soldOut")
 
 
 def _slim(ev: dict[str, Any]) -> dict[str, Any]:
@@ -87,9 +92,7 @@ def get_state(user: User = Depends(current_user)) -> dict[str, Any]:
         "feed": _slim_rows(ranked(s)),
         "otherPrograms": _slim_rows(ranked(s, other_programs=True)),  # limited to other Sloan programs; hidden unless asked for
         "signups": s["signups"],
-        "events": {i: _slim(s["events"][i]) for d in s["digests"] for i in d["eventIds"] if i in s["events"]},
         "notifications": s["notifications"][:30],
-        "digests": s["digests"],
         "agentRuns": s["agentRuns"][:8],
         "agentNotes": s["agentNotes"],
         "lastSync": s["lastSync"],
@@ -251,20 +254,45 @@ class AskIn(BaseModel):
 
 
 @app.post("/api/ask")
-def post_ask(body: AskIn, user: User = Depends(current_user)) -> dict[str, Any]:
+def post_ask(body: AskIn, user: User = Depends(current_user)) -> StreamingResponse:
+    """Answer a question, streamed as it's written: one JSON object per line (NDJSON).
+      {"type": "status", "text": "…"}  what the agent is doing (fetching events, checking your calendar…)
+      {"type": "text", "text": "…"}    the next words of the answer
+      {"type": "clear"}                drop the words so far (the agent was thinking aloud before using tools)
+      {"type": "done", "run": {…}}     the finished run record (its summary is the whole answer, or its error)
+    The agent runs on its own thread and saves when it's done, even if the page stops listening."""
     if not config.agent_available():
         raise HTTPException(400, "Set ANTHROPIC_API_KEY (and ANTHROPIC_BASE_URL for Parley) to talk to the agent.")
-    if not body.message.strip():
+    message = body.message.strip()[:1000]
+    if not message:
         raise HTTPException(400, "Ask something first.")
-    with store.transaction(user.id) as s:
-        last = (s.get("lastSync") or {}).get("at")
-        from .util import ts
-        import time
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
-        if not last or time.time() - ts(last) > 3600:
-            sync_all(s)
-            score_events(s)
-        return run_agent(s, "ask", body.message.strip()[:1000])
+    def work() -> None:
+        try:
+            with store.transaction(user.id) as s:
+                last = (s.get("lastSync") or {}).get("at")
+                if not last or time.time() - ts(last) > 3600:
+                    events.put({"type": "status", "text": "Checking for new events…"})
+                    sync_all(s, tag=False)  # tagging can wait for the next refresh; answer sooner
+                    score_events(s)
+                events.put({"type": "status", "text": "Thinking…"})
+                run = run_agent(s, "ask", message, on_event=events.put)
+            events.put({"type": "done", "run": run})
+        except Exception as e:  # e.g. the database is unreachable: tell the page instead of cutting the stream
+            events.put({"type": "done", "run": {"summary": "", "error": f"Something went wrong: {e}", "steps": []}})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while (e := events.get()) is not None:
+            yield json.dumps(e, default=str) + "\n"
+
+    # no-transform / X-Accel-Buffering: ask proxies not to hold the stream back to compress or buffer it.
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
 class SignupIn(BaseModel):
