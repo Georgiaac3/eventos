@@ -156,8 +156,11 @@ export default function Onboarding() {
 
         <div className="field">
           <p className="q">Have a resume?</p>
-          <p className="hint">Optional. Your agent uses it to match career events and people to your background. Saved as soon as you add it.</p>
-          <ResumeUpload initial={state?.resume ?? null} />
+          <p className="hint">
+            Optional. Your agent reads it once to learn your background and match career events to it; you can see and edit
+            what it took below. Saved as soon as you add it. To read it, the file is sent to the AI service (Claude).
+          </p>
+          <ResumeUpload initial={state?.resume ?? null} initialProfile={state?.profile.resumeProfile ?? null} />
         </div>
 
         <div className="field">

@@ -85,6 +85,8 @@ export interface FeedItem {
   canAutoSignup: boolean;
   /** Sloan programs the event is limited to; empty = open to everyone. */
   programs?: SloanProgram[];
+  /** Feed order: relevance + Sloan/Harvard boost + hot boost (backend/pipeline.py priority()). */
+  priority?: number;
 }
 
 /** "MBAn only", "MBA & LGO only"; empty when the event is open to everyone. */
@@ -118,9 +120,24 @@ export interface Profile {
   hotThreshold: number;
   avoidConflicts: boolean;
   timezone: string;
+  /** Background read from the uploaded resume; null without one. Edited through /api/resume/profile, not /api/profile. */
+  resumeProfile?: ResumeProfile | null;
 }
 
-/** The uploaded resume (metadata only; the file stays on the server for the agent). */
+/** What the agent took from the resume (backend/resume.py). */
+export interface ResumeProfile {
+  summary: string;
+  industries: string[];
+  roles: string[];
+  skills: string[];
+  goals: string[];
+  keywords: string[];
+  fromFile: string;
+  at: string;
+  edited: boolean;
+}
+
+/** The uploaded resume (metadata only; the file stays on the server). */
 export interface Resume {
   filename: string;
   size: number;
@@ -128,10 +145,16 @@ export interface Resume {
 }
 
 export const RESUME_MAX_BYTES = 4 * 1024 * 1024; // keep in sync with backend/app.py
-export const RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"];
+export const RESUME_EXTENSIONS = [".pdf", ".docx"]; // old .doc can't be read reliably: save it as PDF
 
-/** Uploads a resume as the raw request body; replaces any earlier one. */
-export async function uploadResume(file: File): Promise<Resume> {
+/** Result of reading the resume: the profile, or why it couldn't be read. */
+export interface ResumeReadResult {
+  profile: ResumeProfile | null;
+  profileError: string | null;
+}
+
+/** Uploads a resume as the raw request body (replacing any earlier one); the server reads it right away. */
+export async function uploadResume(file: File): Promise<Resume & ResumeReadResult> {
   const token = await accessToken();
   const res = await fetch("/api/resume", {
     method: "POST",
@@ -144,7 +167,7 @@ export async function uploadResume(file: File): Promise<Resume> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail ?? `Upload failed (${res.status})`);
-  return data as Resume;
+  return data as Resume & ResumeReadResult;
 }
 
 export interface Connections {

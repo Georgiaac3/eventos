@@ -9,6 +9,7 @@ import {
   CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api, askStream,
   dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
+import { balanceMix } from "@/lib/mix";
 import { isActive, parseQuery, searchFeed } from "@/lib/search";
 import { useTypewriter } from "@/lib/useTypewriter";
 function greeting(tz: string) {
@@ -55,9 +56,9 @@ export default function Home() {
   const su = state.signups;
   const open = (r: FeedItem) => !su[r.event.id] && !r.event.soldOut;
   const other = state.otherPrograms ?? [];
-  // "Show events for other programs" mixes them back in, in the same order the server uses (best first, then soonest).
+  // "Show events for other programs" mixes them back in, in the same order the server uses (priority, then soonest).
   const feed = showOther && other.length > 0
-    ? [...state.feed, ...other].sort((a, b) => b.score - a.score || a.event.start.localeCompare(b.event.start))
+    ? [...state.feed, ...other].sort((a, b) => (b.priority ?? b.score) - (a.priority ?? a.score) || a.event.start.localeCompare(b.event.start))
     : state.feed;
   const held = feed.filter((r) => su[r.event.id]?.status === "held");
   const hot = feed.filter((r) => open(r) && r.hot.hot);
@@ -97,7 +98,9 @@ export default function Home() {
   const catCount = (c: Category) => byDate.filter((r) => hasAll(r, cats.includes(c) ? cats : [...cats, c])).length;
   // Chips that would still leave some events when added, plus the selected ones (so they can always be turned off).
   const catChips = (Object.keys(CATEGORIES) as Category[]).filter((c) => cats.includes(c) || catCount(c) > 0);
-  const items = byDate.filter((r) => hasAll(r, cats));
+  const filtered = byDate.filter((r) => hasAll(r, cats));
+  // For you without category chips follows the professional/personal mix on average (a picked category is already one kind).
+  const items = tab === "foryou" && !searching && cats.length === 0 ? balanceMix(filtered, state.profile.professionalMix) : filtered;
   const toggleCat = (c: Category) => { setCats(cats.includes(c) ? cats.filter((x) => x !== c) : [...cats, c]); setShown(FIRST); };
   const clearFilters = () => { setCats([]); setRange("any"); setShown(FIRST); };
   const failed = state.lastSync?.results.filter((r) => !r.ok) ?? [];
