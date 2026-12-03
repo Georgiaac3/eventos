@@ -38,11 +38,11 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "resumeProfile": None,  # background read from the uploaded resume (backend/resume.py); None without one
 }
 DEFAULT_CONNECTIONS: dict[str, Any] = {
-    "luma": {"enabled": True, "places": ["boston"], "calendars": []},
-    "eventbrite": {"enabled": True, "places": ["boston"], "token": "", "organizerIds": []},
+    "luma": {"enabled": True, "calendars": []},
+    "eventbrite": {"enabled": True, "token": "", "organizerIds": []},
     "sloan": {"enabled": True, "icsUrls": []},
     "harvard": {"enabled": True, "icsUrls": []},
-    "partiful": {"enabled": True, "places": ["boston"], "eventUrls": []},
+    "partiful": {"enabled": True, "eventUrls": []},
     "calendars": {"icsUrls": [], "feedToken": ""},
 }
 
@@ -152,6 +152,8 @@ def load(user_id: str, read_only: bool = False) -> dict[str, Any]:
         s["profile"] = _merge_settings(p["settings"], DEFAULT_PROFILE)
         s["profile"]["onboarded"] = p["onboarded"]
         s["connections"] = _merge_settings(p["connections"], DEFAULT_CONNECTIONS)
+        for src in ("luma", "eventbrite", "partiful"):
+            s["connections"][src].pop("places", None)  # cities were removed; searches are fixed to Greater Boston
         s["connections"]["calendars"]["feedToken"] = p["feed_token"] or ""
         s["lastSync"] = p["last_sync"]
 

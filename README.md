@@ -115,11 +115,11 @@ The loop calls the Messages API directly (not the SDK's beta tool runner) so it 
 
 | Platform | Discovery | Hotness data | Auto sign-up |
 |---|---|---|---|
-| Luma | City pages + calendars (unofficial public API) | Live RSVPs, spots left, waitlist | Free, no-approval events (`SIGNUP_MODE=live`) |
-| Eventbrite | Public city pages + searches for your interests (no account); organizers via private token | "Going fast" / "Few tickets" signals; sold out with token | Link (no attendee API) |
+| Luma | Greater Boston city page + calendars (unofficial public API) | Live RSVPs, spots left, waitlist | Free, no-approval events (`SIGNUP_MODE=live`) |
+| Eventbrite | Public Boston, Cambridge and Somerville pages + searches for your interests (no account); organizers via private token | "Going fast" / "Few tickets" signals; sold out with token | Link (no attendee API) |
 | Sloan Groups | Public school-wide iCal feed (no login; club feeds optional) | Going count, spots left, sold out (the site's GraphQL API, no login) | Link (Touchstone SSO) |
 | Harvard | Harvard Gazette university-wide calendar (public); any .ics feed | — | Link |
-| Partiful | Pasted invite links | Going count when public | Link (phone login) |
+| Partiful | Greater Boston explore page + pasted invite links | Going count when public | Link (phone login) |
 
 Luma live registration uses the same endpoint as its public RSVP form and hasn't been tried on a real event yet; test it on one first.
 

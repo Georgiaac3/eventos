@@ -12,10 +12,14 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ..area import in_area
 from ..util import pmap
 from .base import RegisterResult, needs_action, price_label
 
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+# Events are only searched in Greater Boston. Each of these pages already covers the metro area;
+# Cambridge and Somerville add events the Boston page misses (other nearby towns add almost none).
+CITIES = ["ma--boston", "ma--cambridge", "ma--somerville"]
 HOT_SIGNALS = {"fewTickets", "goingFast", "almostFull", "limitedTickets"}
 SIGNAL_LABEL = {"fewTickets": "Few tickets left", "goingFast": "Going fast", "almostFull": "Almost full",
                 "limitedTickets": "Limited tickets", "salesEndSoon": "Sales end soon", "popular": "Popular"}
@@ -23,12 +27,6 @@ SIGNAL_LABEL = {"fewTickets": "Few tickets left", "goingFast": "Going fast", "al
 
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
-
-
-def _city(place: str) -> str:
-    """'boston' → 'ma--boston'; already-formatted slugs pass through."""
-    p = _slug(place) if "--" not in place else place.strip().lower()
-    return {"boston": "ma--boston", "cambridge": "ma--cambridge", "somerville": "ma--somerville"}.get(p, p)
 
 
 def _local_iso(date: str | None, time_: str | None, tz: str | None) -> str | None:
@@ -117,11 +115,10 @@ class Eventbrite:
 
     def fetch_events(self, state):
         cfg = state["connections"]["eventbrite"]
-        cities = [_city(p) for p in (cfg.get("places") or ["boston"]) if p.strip()][:2]
         interests = [_slug(i) for i in state["profile"].get("interests", []) if _slug(i)][:4]
         urls = []
-        for c in cities:
-            urls += [f"https://www.eventbrite.com/d/{c}/all-events/?page={n}" for n in (1,)]
+        for c in CITIES:
+            urls += [f"https://www.eventbrite.com/d/{c}/all-events/?page=1"]
             urls += [f"https://www.eventbrite.com/d/{c}/{i}/" for i in interests]
 
         out, errors = {}, []
@@ -137,7 +134,7 @@ class Eventbrite:
             for results in pool.map(page, urls):
                 for e in results:
                     ev = _from_search(e)
-                    if ev and ev["externalId"] not in out:
+                    if ev and ev["externalId"] not in out and in_area(ev["location"]):
                         out[ev["externalId"]] = ev
 
         for eid, price in _prices(list(out)).items():

@@ -171,11 +171,11 @@ export async function uploadResume(file: File): Promise<Resume & ResumeReadResul
 }
 
 export interface Connections {
-  luma: { enabled: boolean; places: string[]; calendars: string[] };
-  eventbrite: { enabled: boolean; places?: string[]; token: string; organizerIds: string[] };
+  luma: { enabled: boolean; calendars: string[] };
+  eventbrite: { enabled: boolean; token: string; organizerIds: string[] };
   sloan: { enabled: boolean; icsUrls: string[] };
   harvard: { enabled: boolean; icsUrls: string[] };
-  partiful: { enabled: boolean; places?: string[]; eventUrls: string[] };
+  partiful: { enabled: boolean; eventUrls: string[] };
   calendars: { icsUrls: string[]; feedToken?: string };
 }
 

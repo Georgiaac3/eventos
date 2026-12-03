@@ -39,7 +39,7 @@ profiles = Table(
     Column("email", Text, nullable=False, server_default=""),
     Column("onboarded", Boolean, nullable=False, server_default="false"),
     Column("settings", JSONB, nullable=False, server_default="{}"),      # the "profile" dict: interests, about, digestMax…
-    Column("connections", JSONB, nullable=False, server_default="{}"),   # per-source config: places, iCal URLs, tokens
+    Column("connections", JSONB, nullable=False, server_default="{}"),   # per-source config: iCal URLs, tokens, invite links
     Column("feed_token", Text, unique=True),                             # secret in the subscribable .ics URL
     Column("last_sync", JSONB),
     _ts("created_at", nullable=False, server_default=func.now()),
