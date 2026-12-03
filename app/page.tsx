@@ -182,7 +182,7 @@ export default function Home() {
         <section className="callout">
           <div className="callout-title">I saved you {held.length === 1 ? "a spot" : `${held.length} spots`}. Still going?</div>
           <div className="cards">
-            {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+            {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} friends={state.friendsGoing?.[r.event.id]} hidden={state.hiddenFromFollowers?.includes(r.event.id)} />)}
           </div>
         </section>
       )}
@@ -280,7 +280,7 @@ export default function Home() {
       {items.length > 0 ? (
         <>
           <div className="cards">
-            {items.slice(0, shown).map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+            {items.slice(0, shown).map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} friends={state.friendsGoing?.[r.event.id]} hidden={state.hiddenFromFollowers?.includes(r.event.id)} />)}
           </div>
           {items.length > shown && (
             <button className="more" onClick={() => setShown(shown + PAGE)}>Show more <span className="faint">({items.length - shown} more)</span></button>

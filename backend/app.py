@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 import time
 from pathlib import Path
@@ -11,10 +12,11 @@ from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import ProgrammingError
 
-from . import config, resume, store
+from . import config, social, store
 from .auth import User, current_user
 from .agent import run_agent, run_scan
 from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all, tag_events
@@ -25,6 +27,14 @@ from .rank import profile_hash, score_events
 from .util import now_iso, ts
 
 app = FastAPI(title="Eventos API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+
+@app.exception_handler(ProgrammingError)
+def _missing_table(request: Request, exc: ProgrammingError) -> JSONResponse:
+    """A table the code expects isn't in the database yet: say how to fix it instead of a bare 500."""
+    if "does not exist" in str(exc.orig):
+        return JSONResponse({"detail": "The database is missing tables this version needs. Run `npm run db:migrate`."}, status_code=503)
+    raise exc
 
 
 def _scan(s: dict[str, Any]) -> dict[str, Any]:
@@ -85,6 +95,7 @@ def _slim_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def get_state(user: User = Depends(current_user)) -> dict[str, Any]:
     s = store.load(user.id, read_only=True)
     return {
+        **social.for_state(user.id),  # friendsGoing, followRequests, hiddenFromFollowers
         "user": {"id": user.id, "email": user.email},
         "profile": s["profile"],
         "resume": s["resume"],
@@ -377,6 +388,70 @@ def post_read(user: User = Depends(current_user)) -> dict[str, bool]:
     with store.transaction(user.id) as s:
         for n in s["notifications"]:
             n["read"] = True
+    return {"ok": True}
+
+
+# ── people ──
+
+@app.get("/api/people")
+def get_people(user: User = Depends(current_user)) -> dict[str, Any]:
+    return social.people(user.id)
+
+
+@app.get("/api/people/requests")
+def get_people_requests(user: User = Depends(current_user)) -> dict[str, int]:
+    """For the badge on the People link in the top bar."""
+    return {"count": social.pending_requests(user.id)}
+
+
+@app.get("/api/people/search")
+def get_people_search(q: str = "", user: User = Depends(current_user)) -> list[dict[str, Any]]:
+    return social.search(user.id, q)
+
+
+@app.get("/api/people/{person_id}")
+def get_person(person_id: str, user: User = Depends(current_user)) -> dict[str, Any]:
+    """Someone's profile: who they are, how you're connected and, if you follow them, the events they're going to."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", person_id):
+        raise HTTPException(404, "No such person")
+    p = social.profile(user.id, person_id)
+    if p is None:
+        raise HTTPException(404, "No such person")
+    if p["events"] is not None:
+        p["events"] = [_slim(ev) for ev in p["events"]]
+    return p
+
+
+class PersonIn(BaseModel):
+    userId: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")  # a profile's user id (UUID)
+    action: Literal["follow", "unfollow", "accept", "decline", "remove"]
+
+
+@app.post("/api/people")
+def post_people(body: PersonIn, user: User = Depends(current_user)) -> dict[str, bool]:
+    try:
+        if body.action == "follow":
+            social.request(user.id, body.userId)
+        elif body.action == "unfollow":
+            social.unfollow(user.id, body.userId)
+        elif body.action in ("accept", "decline"):
+            social.respond(user.id, body.userId, body.action == "accept")
+        else:
+            social.remove_follower(user.id, body.userId)
+    except social.PeopleError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+class HideIn(BaseModel):
+    eventId: str
+    hidden: bool
+
+
+@app.post("/api/people/hide")
+def post_hide(body: HideIn, user: User = Depends(current_user)) -> dict[str, bool]:
+    """"Hide me from this event": people who follow you won't see you're going."""
+    social.set_hidden(user.id, body.eventId, body.hidden)
     return {"ok": True}
 
 

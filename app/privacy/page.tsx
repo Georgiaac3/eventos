@@ -22,6 +22,7 @@ export default function Privacy() {
         <li><strong>Account info from Google Sign-In:</strong> your email address and basic profile (name, picture). We only request the <code>openid</code>, <code>email</code> and <code>profile</code> scopes. We do not access your Gmail, Drive, Calendar or contacts.</li>
         <li><strong>Settings you give us:</strong> your interests, preferences, the event sources and calendar feeds you connect.</li>
         <li><strong>App activity:</strong> events found for you, your ratings, dismissals, sign-ups, digests and notifications, and logs of the agent&apos;s runs.</li>
+        <li><strong>People:</strong> who you follow and who follows you. Other Eventos users can find you by the name in your preferences (never your email). People whose follow request you accept see the upcoming events you&apos;re going to or RSVP&apos;d to, except those you hide.</li>
       </ul>
 
       <h2>How we use it</h2>

@@ -123,6 +123,15 @@ The loop calls the Messages API directly (not the SDK's beta tool runner) so it 
 
 Luma live registration uses the same endpoint as its public RSVP form and hasn't been tried on a real event yet; test it on one first.
 
+## People
+
+Follow friends to see which events they're going to (`backend/social.py`, `app/people/page.tsx`). A follow request
+stays pending until the other person accepts it, and it's one way, like a private account. People are found by the name
+in their preferences; emails are never shown. Accepted followers see your upcoming "Going" and "RSVP pending" events
+(spots the agent saved for you stay private), minus any you hide with "Hide me" on the event's card. Your own cards show
+"Alex and 2 others you follow are going". Requests and acceptances arrive as notifications, and the People link shows a
+count of requests waiting. Tables: `follows` and `hidden_attendance`.
+
 ## Calendar
 
 - **Your plans → your calendar:** `/api/calendar/<secret>.ics` is a subscribable feed of everything you've signed up for
