@@ -275,6 +275,9 @@ export async function scan(): Promise<void> {
   if (r.agentPending) startReview();
 }
 
+/** Longest question the agent reads; post_ask in backend/app.py cuts anything longer. */
+export const ASK_MAX = 1000;
+
 /** One line of the streamed "Ask" answer (see post_ask in backend/app.py). */
 export type AskEvent =
   | { type: "status"; text: string }

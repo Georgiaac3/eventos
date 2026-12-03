@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { EventCard } from "@/components/EventCard";
 import { Markdown } from "@/components/Markdown";
 import {
-  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api, askStream,
+  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, ASK_MAX, addDays, ago, api, askStream,
   dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
 import { balanceMix } from "@/lib/mix";
@@ -154,12 +154,18 @@ export default function Home() {
         )}
       </p>
 
-      {state.agentAvailable && (
+      {state.agentAvailable && (<>
         <form className="ask" onSubmit={ask}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={asking} placeholder="Ask anything — “something fun Saturday night?”" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={asking} maxLength={ASK_MAX} aria-describedby="ask-count"
+                 placeholder="Ask anything — “something fun Saturday night?”" />
           {q.trim() && <button className="pill sm" disabled={asking}>{asking ? "Thinking…" : "Ask"}</button>}
         </form>
-      )}
+        {q.length > 0 && (
+          <div id="ask-count" className={`ask-count small ${q.length >= ASK_MAX ? "warn" : "faint"}`} aria-live="polite">
+            {q.length >= ASK_MAX ? `Limit reached: ${ASK_MAX} characters` : `${q.length} / ${ASK_MAX} characters`}
+          </div>
+        )}
+      </>)}
       {answer && (
         <div className={`answer ${answer.error ? "err" : ""}`}>
           {answer.error ? answer.text : (
