@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from .. import config
+from ..area import in_area
 from ..util import pmap
 from .base import UA, RegisterResult, needs_action, price_label, simulated
 
@@ -18,6 +19,9 @@ def _get(path: str) -> Any:
     if r.status_code >= 400:
         raise RuntimeError(f"Luma {r.status_code} on {path.split('?')[0]}")
     return r.json()
+
+
+CITY = "boston"  # events are only searched in Greater Boston (lu.ma/boston covers the metro area)
 
 
 def _slug(s: str) -> str:
@@ -37,6 +41,8 @@ def _to_event(entry: dict[str, Any], source: str) -> dict[str, Any] | None:
     location = None
     if geo.get("address"):
         location = geo["address"] + (f", {geo['city_state']}" if geo.get("city_state") else "")
+    elif geo.get("city_state"):  # address hidden until you register; Luma still gives the neighborhood and city
+        location = ", ".join(x for x in [geo.get("sublocality"), geo["city_state"]] if x)
     elif e.get("location_type") == "online":
         location = "Online"
     lo, hi = (t.get("price") or {}).get("cents"), (t.get("max_price") or {}).get("cents")
@@ -77,12 +83,12 @@ class Luma:
         cfg = state["connections"]["luma"]
 
         def place_events(place: str) -> list:
-            r = _get(f"/url?url={_slug(place)}")
+            r = _get(f"/url?url={place}")
             pid = ((r or {}).get("data") or {}).get("place", {}).get("api_id")
             if r.get("kind") != "discover-place" or not pid:
                 raise RuntimeError(f'"{place}" is not a Luma city page')
             d = _get(f"/discover/get-paginated-events?discover_place_api_id={pid}&pagination_limit=50")
-            return [x for x in (_to_event(en, f"luma:{_slug(place)}") for en in d.get("entries", [])) if x]
+            return [x for x in (_to_event(en, f"luma:{place}") for en in d.get("entries", [])) if x and in_area(x["location"])]
 
         def calendar_events(cal: str) -> list:
             r = _get(f"/url?url={_slug(cal)}")
@@ -93,9 +99,8 @@ class Luma:
             return [x for x in (_to_event({**en, "calendar": en.get("calendar") or calendar}, f"luma:{_slug(cal)}")
                                 for en in d.get("entries", [])) if x]
 
-        # Every city and calendar at once; results keep the configured order.
-        jobs = [(place_events, x) for x in filter(None, cfg.get("places", []))] + \
-               [(calendar_events, x) for x in filter(None, cfg.get("calendars", []))]
+        # The Boston page and every followed calendar at once; results keep this order.
+        jobs = [(place_events, CITY)] + [(calendar_events, x) for x in filter(None, cfg.get("calendars", []))]
         return [ev for evs in pmap(lambda j: j[0](j[1]), jobs) for ev in evs]
 
     def register(self, ev, profile) -> RegisterResult:

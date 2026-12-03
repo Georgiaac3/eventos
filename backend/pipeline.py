@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .area import in_area
 from .audience import eligible, restricted_to
 from .categorize import categorize_events, ordered
 from .connectors import CONNECTORS, LABEL, connector_for
@@ -23,6 +24,18 @@ def push_notification(state: dict[str, Any], kind: str, title: str, body: str, e
     n = {"id": uid(), "at": now_iso(), "kind": kind, "title": title, "body": body, "eventIds": event_ids or [], "read": False}
     state["notifications"].insert(0, n)
     return n
+
+
+AREA_LIMITED = ("luma", "eventbrite", "partiful")
+
+
+def drop_out_of_area(state: dict[str, Any], platform: str, returned: set[str]) -> None:
+    """Forget this platform's saved events that are outside the area and no longer found, e.g. from a city the user
+    used to search. Events still being returned (a followed calendar, a pasted invite) and sign-ups are kept."""
+    for eid, ev in list(state["events"].items()):
+        if ev["platform"] == platform and eid not in returned and eid not in state["signups"] and not in_area(ev.get("location")):
+            for k in ("events", "snapshots", "scores"):
+                state[k].pop(eid, None)
 
 
 def sync_all(state: dict[str, Any], tag: bool = True) -> dict[str, Any]:
@@ -67,6 +80,8 @@ def sync_all(state: dict[str, Any], tag: bool = True) -> dict[str, Any]:
                     state["snapshots"].setdefault(eid, []).append(
                         {"at": seen, "registered": raw.get("registered"), "spotsRemaining": raw.get("spotsRemaining"), "soldOut": raw.get("soldOut")})
             log["results"].append({"platform": pid, "ok": err is None, "count": len(raws), "error": err})
+            if err is None and pid in AREA_LIMITED:
+                drop_out_of_area(state, pid, {f"{r['platform']}:{r['externalId']}" for r in raws})
 
         feed_results = [j.result() for j in feed_jobs]
 
