@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import RegisterResult, needs_action
+from .base import RegisterResult, needs_action, price_label
 
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 HOT_SIGNALS = {"fewTickets", "goingFast", "almostFull", "limitedTickets"}
@@ -76,6 +76,35 @@ def _from_search(e: dict) -> dict | None:
     }
 
 
+def _prices(ids: list[str]) -> dict[str, str]:
+    """{event id: price label}. The city pages carry no prices, so ask the public event-details
+    endpoint Eventbrite's own site uses, in batches. Best effort: a failed batch just leaves no price."""
+    out = {}
+    for i in range(0, len(ids), 20):
+        batch = ids[i:i + 20]
+        try:
+            r = httpx.get("https://www.eventbrite.com/api/v3/destination/events/",
+                          params={"event_ids": ",".join(batch), "expand": "ticket_availability", "page_size": len(batch)},
+                          headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"}, timeout=20)
+            r.raise_for_status()
+            events = r.json().get("events") or []
+        except Exception:
+            continue
+        for e in events:
+            label = _price(e.get("ticket_availability") or {})
+            if label and e.get("id"):
+                out[str(e["id"])] = label
+    return out
+
+
+def _price(ta: dict, is_free: bool | None = None) -> str | None:
+    """Price label from an Eventbrite ticket_availability object."""
+    if is_free or ta.get("is_free"):
+        return "Free"
+    lo, hi = (ta.get("minimum_ticket_price") or {}).get("major_value"), (ta.get("maximum_ticket_price") or {}).get("major_value")
+    return price_label(float(lo), float(hi) if hi is not None else None) if lo is not None else None
+
+
 class Eventbrite:
     id = "eventbrite"
     name = "Eventbrite"
@@ -107,6 +136,11 @@ class Eventbrite:
                     ev = _from_search(e)
                     if ev and ev["externalId"] not in out:
                         out[ev["externalId"]] = ev
+
+        for eid, price in _prices(list(out)).items():
+            if eid in out:
+                out[eid]["price"] = price
+                out[eid]["isFree"] = price == "Free"
 
         if cfg.get("token"):
             for ev in self._organizer_events(cfg):
@@ -142,7 +176,7 @@ class Eventbrite:
                     "host": (e.get("organizer") or {}).get("name"),
                     "tags": [t for t in [(e.get("category") or {}).get("short_name")] if t],
                     "isFree": e.get("is_free"),
-                    "price": "Free" if e.get("is_free") else (ta.get("minimum_ticket_price") or {}).get("display"),
+                    "price": _price(ta, e.get("is_free")),
                     "capacity": e.get("capacity"),
                     "soldOut": bool(ta.get("is_sold_out")),
                     "nearCapacity": ta.get("has_available_tickets") is False and not ta.get("is_sold_out"),

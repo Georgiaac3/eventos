@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CATEGORIES, type FeedItem, PLATFORM, type Signup, api, when } from "@/lib/api";
+import { categoryLabels, type FeedItem, PLATFORM, type Signup, api, programsLabel, when } from "@/lib/api";
 
 /** One event: date, title, one line of details, one status tag, one action. */
 export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signup?: Signup; tz: string; onChange: () => void }) {
@@ -48,16 +48,16 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
       <div className="body">
         <div className="origin">
           <span className={`plat plat-${ev.platform}`}>{PLATFORM[ev.platform]}</span>
+          {programsLabel(item.programs) && <span className="audience">{programsLabel(item.programs)}</span>}
           {ev.host && <span className="host">{ev.host}</span>}
         </div>
         <a className="title" href={ev.url} target="_blank" rel="noreferrer">{ev.title}</a>
         <div className="meta">
           {w.time}
+          {ev.price ? <> · <span className="price">{ev.price}</span></> : ""}
           {ev.location ? ` · ${ev.location}` : ""}
         </div>
-        {ev.categories && ev.categories.length > 0 && (
-          <div className="cats">{ev.categories.map((c) => CATEGORIES[c] ?? c).join(" · ")}</div>
-        )}
+        {categoryLabels(ev.categories).length > 0 && <div className="cats">{categoryLabels(ev.categories).join(" · ")}</div>}
         {item.reason && <div className="why">{item.reason}</div>}
         {(tag || err) && <div className="tags">{tag}{err && <span className="err">{err}</span>}</div>}
       </div>

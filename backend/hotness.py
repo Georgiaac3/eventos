@@ -59,7 +59,9 @@ def hotness(ev: dict[str, Any], snaps: list[dict[str, Any]] | None = None) -> di
     if ev.get("nearCapacity") and not bits:
         bits.append("Near capacity")
     if ev.get("waitlistCount"):
-        bits.append(f"{ev['waitlistCount']} on waitlist")
         hot = True
+        wl = f"{ev['waitlistCount']} on waitlist"
+        if wl not in bits:  # the platform's own signal may already say it
+            bits.append(wl)
     label = " · ".join(bits) or (f"{reg} going" if reg else "")
     return {"hot": hot, "score": score, "label": label}

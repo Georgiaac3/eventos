@@ -125,6 +125,7 @@ a { color: inherit; text-decoration: none; }
 .row .title:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
 .meta { font-size: 13px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .meta .src { color: var(--faint); }
+.meta .price { color: var(--ink); }
 .cats { font-size: 12px; color: var(--faint); margin-top: 2px; }
 .why { font-size: 13px; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
@@ -311,6 +312,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 /* ── platform labels ─────────────────── */
 .origin { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; min-width: 0; }
 .plat { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; padding: 1px 7px; border-radius: 5px; white-space: nowrap; color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, transparent); }
+/* "MBAn only": the event is limited to certain Sloan programs. */
+.audience { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; white-space: nowrap; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.other-programs { margin: 20px 0 0; text-align: center; }
 .host { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plat-sloan { --pc: #a31f34; }
 
@@ -327,6 +331,20 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
 .chip.sm { padding: 4px 10px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .chip .n { font-size: 12px; opacity: .6; }
+/* For you: grouped category rows (open from the "Categories" chip) and the "Other…" date range. */
+.cat-groups { margin: 4px 0 4px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.cat-groups .chip-group { grid-template-columns: 110px 1fr; margin-top: 8px; }
+.cat-groups .chip-group:first-child { margin-top: 0; }
+.cat-groups .chip-group-label { padding-top: 6px; }
+.cat-groups .filters { margin: 0; }
+.date-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.date-range label { display: inline-flex; align-items: center; gap: 8px; }
+.date-range input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--hover); border: 1px solid transparent;
+  border-radius: 999px; padding: 4px 10px; outline: none; /* color-scheme comes from the theme on :root */
+}
+.date-range input:focus { border-color: var(--line); background: var(--bg); }
+@media (max-width: 600px) { .cat-groups .chip-group { grid-template-columns: 1fr; gap: 6px; } }
 
 /* ── calendar ────────────────────────── */
 .agenda { margin-top: 8px; }
