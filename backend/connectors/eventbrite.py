@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ..util import pmap
 from .base import RegisterResult, needs_action, price_label
 
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
@@ -71,6 +72,7 @@ def _from_search(e: dict) -> dict | None:
         "location": "Online" if e.get("is_online_event") else ", ".join(x for x in [venue.get("name"), addr.get("city")] if x) or None,
         "host": None,
         "tags": [t.get("display_name") for t in e.get("tags") or [] if t.get("display_name")][:4],
+        "imageUrl": (e.get("image") or {}).get("url") or ((e.get("image") or {}).get("original") or {}).get("url"),
         "nearCapacity": any(s in HOT_SIGNALS for s in signals),
         "signals": list(dict.fromkeys(SIGNAL_LABEL[s] for s in signals if s in SIGNAL_LABEL)),
     }
@@ -79,17 +81,18 @@ def _from_search(e: dict) -> dict | None:
 def _prices(ids: list[str]) -> dict[str, str]:
     """{event id: price label}. The city pages carry no prices, so ask the public event-details
     endpoint Eventbrite's own site uses, in batches. Best effort: a failed batch just leaves no price."""
-    out = {}
-    for i in range(0, len(ids), 20):
-        batch = ids[i:i + 20]
+    def batch_events(batch: list[str]) -> list[dict]:
         try:
             r = httpx.get("https://www.eventbrite.com/api/v3/destination/events/",
                           params={"event_ids": ",".join(batch), "expand": "ticket_availability", "page_size": len(batch)},
                           headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"}, timeout=20)
             r.raise_for_status()
-            events = r.json().get("events") or []
+            return r.json().get("events") or []
         except Exception:
-            continue
+            return []
+
+    out = {}
+    for events in pmap(batch_events, [ids[i:i + 20] for i in range(0, len(ids), 20)]):  # all batches at once
         for e in events:
             label = _price(e.get("ticket_availability") or {})
             if label and e.get("id"):

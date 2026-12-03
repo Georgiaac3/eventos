@@ -1,24 +1,28 @@
 """Eventos API (FastAPI). Served at /api/* — by uvicorn locally, by Vercel's Python runtime in production."""
 from __future__ import annotations
 
+import json
+import queue
+import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Literal
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import config, store
 from .auth import User, current_user
-from .agent import run_agent
-from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all
+from .agent import run_agent, run_scan
+from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all, tag_events
 from .connectors import LABEL
 from .ics import build_ics
 from .calibrate import USER_BOOST, pick_uncertain
 from .rank import profile_hash, score_events
-from .util import now_iso
+from .util import now_iso, ts
 
 app = FastAPI(title="Eventos API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
@@ -31,7 +35,9 @@ def _decide(s: dict[str, Any], sync: dict[str, Any] | None) -> dict[str, Any]:
     """Everything a scan does after syncing: score, then let the agent (or the rules) act."""
     score_events(s)
     if s["profile"]["onboarded"] and config.agent_available():
-        run = run_agent(s, "scan")
+        run = run_scan(s)
+        if run is None:  # nothing new to review: no model call
+            return {"mode": "agent", "sync": sync, "run": None, "skipped": True}
         if not run["error"]:
             return {"mode": "agent", "sync": sync, "run": run}
         return {"mode": "rules", "sync": sync, "run": run, "actions": run_rules(s)}
@@ -61,27 +67,39 @@ def _plans(s: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+# The event fields the pages show (EventItem in lib/api.ts). Descriptions, tags and platform extras stay on the server:
+# they were most of the /api/state response, and only the agent reads them.
+PAGE_FIELDS = ("id", "platform", "title", "url", "imageUrl", "logoUrl", "start", "end", "location", "host", "price", "category", "categories",
+               "soldOut")
+
+
+def _slim(ev: dict[str, Any]) -> dict[str, Any]:
+    return {k: ev[k] for k in PAGE_FIELDS if k in ev}
+
+
+def _slim_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**r, "event": _slim(r["event"])} for r in rows]
+
+
 @app.get("/api/state")
 def get_state(user: User = Depends(current_user)) -> dict[str, Any]:
-    s = store.load(user.id)
+    s = store.load(user.id, read_only=True)
     return {
         "user": {"id": user.id, "email": user.email},
         "profile": s["profile"],
-        "resume": store.resume_info(user.id),
+        "resume": s["resume"],
         "connections": s["connections"],
-        "feed": ranked(s),
-        "otherPrograms": ranked(s, other_programs=True),  # limited to other Sloan programs; hidden unless asked for
+        "feed": _slim_rows(ranked(s)),
+        "otherPrograms": _slim_rows(ranked(s, other_programs=True)),  # limited to other Sloan programs; hidden unless asked for
         "signups": s["signups"],
-        "events": {i: s["events"][i] for d in s["digests"] for i in d["eventIds"] if i in s["events"]},
         "notifications": s["notifications"][:30],
-        "digests": s["digests"],
         "agentRuns": s["agentRuns"][:8],
         "agentNotes": s["agentNotes"],
         "lastSync": s["lastSync"],
         "busyCount": len(s["busy"]),
         "busy": s["busy"][:300],
         "myCalendar": s.get("myCalendar", [])[:1500],
-        "plans": _plans(s),
+        "plans": _slim_rows(_plans(s)),
         "agentAvailable": config.agent_available(),
         "signupMode": config.SIGNUP_MODE,
     }
@@ -156,17 +174,44 @@ def post_connections(body: dict[str, dict[str, Any]], user: User = Depends(curre
     return {"ok": True}
 
 
+def _agent_later(s: dict[str, Any]) -> bool:
+    """Will the page follow this request with /api/agent/scan (which tags new events, then lets the agent act)?"""
+    return s["profile"]["onboarded"] and config.agent_available()
+
+
+def _agent_pending(s: dict[str, Any]) -> bool:
+    """After a sync: will the page follow up with /api/agent/scan? Without the agent, the rules act right away."""
+    if _agent_later(s):
+        return True
+    run_rules(s)
+    return False
+
+
 @app.post("/api/scan")
 def post_scan(user: User = Depends(current_user)) -> dict[str, Any]:
+    """Refresh: sync and re-score, then answer at once so the feed updates. The page then calls /api/agent/scan
+    (a separate request, so it can take its time) when agentPending is true."""
     with store.transaction(user.id) as s:
-        return _scan(s)
+        later = _agent_later(s)
+        sync = sync_all(s, tag=not later)  # with the agent, tagging moves to /api/agent/scan too
+        score_events(s)
+        return {"sync": sync, "agentPending": _agent_pending(s)}
+
+
+@app.post("/api/agent/scan")
+def post_agent_scan(user: User = Depends(current_user)) -> dict[str, Any]:
+    """The slow half of a scan, on events already synced: tag new events, then let the agent rate, alert, grab spots."""
+    with store.transaction(user.id) as s:
+        tag_events(s)
+        return _decide(s, None)
 
 
 @app.post("/api/calibration")
 def post_calibration(user: User = Depends(current_user)) -> dict[str, Any]:
-    """Sign-up step: load events (no agent yet) and return a few the user should mark interested or not."""
+    """Sign-up step: load events (no agent yet) and return a few the user should mark interested or not.
+    Events aren't tagged here (keyword guesses are enough to pick from); /api/agent/scan tags them afterwards."""
     with store.transaction(user.id) as s:
-        sync_all(s)
+        sync_all(s, tag=not config.agent_available())
         score_events(s)
         return {"events": pick_uncertain(s)}
 
@@ -182,7 +227,8 @@ class CalibrationIn(BaseModel):
 
 @app.post("/api/calibration/answers")
 def post_calibration_answers(body: CalibrationIn, user: User = Depends(current_user)) -> dict[str, Any]:
-    """Save the sign-up answers, finish onboarding, and build the feed (events were just synced; no re-sync)."""
+    """Save the sign-up answers, finish onboarding, and build the feed (events were just synced; no re-sync).
+    The agent's review runs afterwards through /api/agent/scan when agentPending is true."""
     with store.transaction(user.id) as s:
         h = profile_hash(s["profile"])
         for a in body.answers:
@@ -193,7 +239,8 @@ def post_calibration_answers(body: CalibrationIn, user: User = Depends(current_u
             elif a.answer == "yes":
                 s["scores"][a.eventId] = {"score": USER_BOOST, "reason": "You said you're interested", "source": "user", "profileHash": h}
         s["profile"]["onboarded"] = True
-        return _decide(s, None)
+        score_events(s)
+        return {"agentPending": _agent_pending(s)}
 
 
 @app.post("/api/digest")
@@ -207,20 +254,45 @@ class AskIn(BaseModel):
 
 
 @app.post("/api/ask")
-def post_ask(body: AskIn, user: User = Depends(current_user)) -> dict[str, Any]:
+def post_ask(body: AskIn, user: User = Depends(current_user)) -> StreamingResponse:
+    """Answer a question, streamed as it's written: one JSON object per line (NDJSON).
+      {"type": "status", "text": "…"}  what the agent is doing (fetching events, checking your calendar…)
+      {"type": "text", "text": "…"}    the next words of the answer
+      {"type": "clear"}                drop the words so far (the agent was thinking aloud before using tools)
+      {"type": "done", "run": {…}}     the finished run record (its summary is the whole answer, or its error)
+    The agent runs on its own thread and saves when it's done, even if the page stops listening."""
     if not config.agent_available():
         raise HTTPException(400, "Set ANTHROPIC_API_KEY (and ANTHROPIC_BASE_URL for Parley) to talk to the agent.")
-    if not body.message.strip():
+    message = body.message.strip()[:1000]
+    if not message:
         raise HTTPException(400, "Ask something first.")
-    with store.transaction(user.id) as s:
-        last = (s.get("lastSync") or {}).get("at")
-        from .util import ts
-        import time
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
-        if not last or time.time() - ts(last) > 3600:
-            sync_all(s)
-            score_events(s)
-        return run_agent(s, "ask", body.message.strip()[:1000])
+    def work() -> None:
+        try:
+            with store.transaction(user.id) as s:
+                last = (s.get("lastSync") or {}).get("at")
+                if not last or time.time() - ts(last) > 3600:
+                    events.put({"type": "status", "text": "Checking for new events…"})
+                    sync_all(s, tag=False)  # tagging can wait for the next refresh; answer sooner
+                    score_events(s)
+                events.put({"type": "status", "text": "Thinking…"})
+                run = run_agent(s, "ask", message, on_event=events.put)
+            events.put({"type": "done", "run": run})
+        except Exception as e:  # e.g. the database is unreachable: tell the page instead of cutting the stream
+            events.put({"type": "done", "run": {"summary": "", "error": f"Something went wrong: {e}", "steps": []}})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while (e := events.get()) is not None:
+            yield json.dumps(e, default=str) + "\n"
+
+    # no-transform / X-Accel-Buffering: ask proxies not to hold the stream back to compress or buffer it.
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
 class SignupIn(BaseModel):

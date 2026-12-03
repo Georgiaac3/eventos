@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { accessToken, supabase } from "./supabase";
 
 export type Platform = "luma" | "eventbrite" | "sloan" | "harvard" | "partiful";
@@ -17,8 +17,9 @@ export interface EventItem {
   id: string;
   platform: Platform;
   title: string;
-  description: string;
   url: string;
+  imageUrl?: string | null; // cover picture: from the platform, the feed, or the event page's preview image
+  logoUrl?: string | null; // Sloan Groups: the host club's logo, shown on the colored cover
   start: string;
   end?: string | null;
   location?: string | null;
@@ -174,9 +175,7 @@ export interface AppState {
   /** Events limited to other Sloan programs: left out of the feed, shown on request. */
   otherPrograms?: FeedItem[];
   signups: Record<string, Signup>;
-  events: Record<string, EventItem>;
   notifications: { id: string; at: string; kind: string; title: string; body: string; eventIds: string[]; read: boolean }[];
-  digests: { id: string; at: string; eventIds: string[]; intro?: string }[];
   agentRuns: AgentRun[];
   agentNotes: string[];
   lastSync: { at: string; results: { platform: string; ok: boolean; count: number; error?: string | null }[] } | null;
@@ -207,6 +206,95 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail ?? `Request failed (${res.status})`);
   return data as T;
+}
+
+// ── refresh, then the agent's review ──
+// /api/scan syncs and answers right away; the agent's review (rating, alerts, held spots) runs as a second request.
+// It is kept here, outside any page, so it carries on across navigation and any page can wait for it.
+let review: Promise<void> | null = null;
+const reviewListeners = new Set<() => void>();
+
+/** Starts the agent's review in the background (once at a time). */
+export function startReview(): Promise<void> {
+  if (!review) {
+    review = api("agent/scan", {}).then(() => undefined, () => undefined).finally(() => {
+      review = null;
+      reviewListeners.forEach((f) => f());
+    });
+    reviewListeners.forEach((f) => f());
+  }
+  return review;
+}
+
+/** True while the agent's review is running; re-renders when it starts or ends. */
+export function useReviewing(onDone?: () => void): boolean {
+  const [on, setOn] = useState(review !== null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    let was = review !== null;
+    const f = () => {
+      const now = review !== null;
+      setOn(now);
+      if (was && !now) done.current?.();
+      was = now;
+    };
+    reviewListeners.add(f);
+    f();
+    return () => { reviewListeners.delete(f); };
+  }, []);
+  return on;
+}
+
+/** Sync every source (fast), then start the agent's review in the background if there is one. */
+export async function scan(): Promise<void> {
+  const r = await api<{ agentPending?: boolean }>("scan", {});
+  if (r.agentPending) startReview();
+}
+
+/** One line of the streamed "Ask" answer (see post_ask in backend/app.py). */
+export type AskEvent =
+  | { type: "status"; text: string }
+  | { type: "text"; text: string }
+  | { type: "clear" }
+  | { type: "done"; run: AgentRun };
+
+/** Ask the agent; `onEvent` gets the answer as it's written. Resolves with the finished run. */
+export async function askStream(message: string, onEvent: (e: AskEvent) => void): Promise<AgentRun> {
+  const token = await accessToken();
+  const res = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ message }),
+    cache: "no-store",
+  });
+  if (res.status === 401) {
+    window.location.href = "/login";
+    throw new Error("Sign in first.");
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail ?? `Request failed (${res.status})`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  let run: AgentRun | null = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const e = JSON.parse(line) as AskEvent;
+      if (e.type === "done") run = e.run;
+      onEvent(e);
+    }
+  }
+  if (!run) throw new Error("The answer was cut off. Try again.");
+  return run;
 }
 
 /** Fetches /api/state; `refresh()` re-fetches after a mutation. */

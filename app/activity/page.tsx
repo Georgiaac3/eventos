@@ -2,6 +2,7 @@
 
 import { Action } from "@/components/Action";
 import { Markdown } from "@/components/Markdown";
+import { SettingsTabs } from "@/components/Nav";
 import { ago, useAppState } from "@/lib/api";
 
 export default function Activity() {
@@ -11,8 +12,9 @@ export default function Activity() {
 
   return (
     <main className="fade">
-      <h1 className="display">Activity</h1>
-      <p className="lede">Alerts and what your agent has been up to.</p>
+      <h1 className="display">Settings</h1>
+      <SettingsTabs />
+      <p className="lede" style={{ marginTop: 16 }}>Alerts and what your agent has been up to.</p>
 
       <div className="label">
         Notifications {unread > 0 && <span className="count">{unread} new</span>}

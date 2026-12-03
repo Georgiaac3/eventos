@@ -29,6 +29,8 @@ class IcsEvent:
     exdates: list[datetime] = field(default_factory=list)
     recurrence_id: datetime | None = None
     cancelled: bool = False
+    image: str = ""    # IMAGE;VALUE=URI (Trumba / Harvard feeds put the event's picture here)
+    contact: str = ""  # CONTACT (CampusGroups: a link on the host club's pages)
 
 
 def _clean(v: str, params: dict[str, str]) -> str:
@@ -59,6 +61,12 @@ def _parse_dt(value: str, params: dict[str, str]) -> datetime | None:
     except Exception:
         tz = ZoneInfo("America/New_York")
     return naive.replace(tzinfo=tz)
+
+
+def _link(prop: tuple[str, dict[str, str]] | None) -> str:
+    """A property's value when it's a web link, else ""."""
+    v = _unescape(prop[0]).strip() if prop else ""
+    return v if re.match(r"^https?://", v, re.I) else ""
 
 
 def parse_ics(text: str) -> list[IcsEvent]:
@@ -95,6 +103,8 @@ def parse_ics(text: str) -> list[IcsEvent]:
                         exdates=list(exdates),
                         recurrence_id=_parse_dt(*cur["RECURRENCE-ID"]) if "RECURRENCE-ID" in cur else None,
                         cancelled=get("STATUS").upper() == "CANCELLED",
+                        image=_link(cur.get("IMAGE")),
+                        contact=_link(cur.get("CONTACT")),
                     ))
             cur = None
             continue

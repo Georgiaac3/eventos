@@ -21,9 +21,7 @@ async function startOver() {
 const LINKS = [
   ["/", "For you", ["/"]],
   ["/calendar", "Calendar", ["/calendar"]],
-  ["/digest", "Digest", ["/digest"]],
-  ["/activity", "Activity", ["/activity"]],
-  ["/sources", "Settings", ["/sources", "/onboarding"]],
+  ["/sources", "Settings", ["/sources", "/onboarding", "/activity"]],
 ] as const;
 
 export function Nav() {
@@ -59,13 +57,14 @@ export function Nav() {
   );
 }
 
-/** Tabs at the top of the two settings pages. */
+/** Tabs at the top of the settings pages. */
 export function SettingsTabs() {
   const path = usePathname();
   return (
     <div className="tabs">
       <Link href="/sources" className={path === "/sources" ? "on" : ""}>Sources</Link>
       <Link href="/onboarding" className={path === "/onboarding" ? "on" : ""}>Preferences</Link>
+      <Link href="/activity" className={path === "/activity" ? "on" : ""}>Activity</Link>
     </div>
   );
 }

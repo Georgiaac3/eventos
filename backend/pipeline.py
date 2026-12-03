@@ -9,11 +9,12 @@ from .audience import eligible, restricted_to
 from .categorize import categorize_events, ordered
 from .connectors import CONNECTORS, LABEL, connector_for
 from .hotness import hotness
+from .images import find_images
 from datetime import datetime, timedelta, timezone
 
 from .ics import default_end, expand, fetch_ics
 from .notify import notify_external
-from .rank import category, conflicts, event_categories
+from .rank import BusyIndex, category, conflicts, event_categories
 from .util import now_iso, ts, uid
 
 
@@ -23,11 +24,16 @@ def push_notification(state: dict[str, Any], kind: str, title: str, body: str, e
     return n
 
 
-def sync_all(state: dict[str, Any]) -> dict[str, Any]:
-    """Pull events from every enabled platform, plus busy times from calendar feeds."""
+def sync_all(state: dict[str, Any], tag: bool = True) -> dict[str, Any]:
+    """Pull events from every enabled platform, plus busy times from calendar feeds.
+
+    tag=False leaves new events untagged (the feed shows keyword guesses meanwhile) so the caller can answer sooner;
+    call tag_events() afterwards, e.g. in the background step that follows."""
     log = {"at": now_iso(), "results": []}
     seen = log["at"]
     enabled = [pid for pid in CONNECTORS if state["connections"].get(pid, {}).get("enabled")]
+
+    feeds = [u for u in state["connections"]["calendars"]["icsUrls"] if u]
 
     def fetch(pid: str):
         try:
@@ -35,7 +41,15 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
         except Exception as e:  # one broken source must not stop the others
             return pid, [], str(e)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    def fetch_feed(url: str):
+        try:
+            return fetch_ics(url), None
+        except Exception as e:
+            return [], str(e)
+
+    # Event sources and your own calendar feeds are all fetched at the same time.
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        feed_jobs = [pool.submit(fetch_feed, u) for u in feeds]
         for pid, raws, err in pool.map(fetch, enabled):
             for raw in raws:
                 eid = f"{raw['platform']}:{raw['externalId']}"
@@ -46,20 +60,24 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
                                                 categoriesV=prev.get("categoriesV"))
                 if prev and "audienceV" in prev:
                     state["events"][eid].update(audience=prev.get("audience", []), audienceV=prev["audienceV"])
+                if prev and prev.get("imageTried") and not raw.get("imageUrl"):  # picture found later (images.py); keep it
+                    state["events"][eid].update(imageUrl=prev.get("imageUrl"), logoUrl=prev.get("logoUrl"), imageTried=True)
                 if raw.get("registered") is not None or raw.get("spotsRemaining") is not None or raw.get("soldOut"):
                     state["snapshots"].setdefault(eid, []).append(
                         {"at": seen, "registered": raw.get("registered"), "spotsRemaining": raw.get("spotsRemaining"), "soldOut": raw.get("soldOut")})
             log["results"].append({"platform": pid, "ok": err is None, "count": len(raws), "error": err})
 
-    feeds = [u for u in state["connections"]["calendars"]["icsUrls"] if u]
+        feed_results = [j.result() for j in feed_jobs]
+
     if feeds:
         # Your own calendar: every occurrence from 2 weeks back to 2 months ahead, for the Calendar page
         # and for clash checks. All-day and "free" (transparent) entries don't block anything.
         mine, err = [], None
         lo, hi = datetime.now(timezone.utc) - timedelta(days=14), datetime.now(timezone.utc) + timedelta(days=60)
-        for url in feeds:
+        for parsed, fetch_err in feed_results:
+            err = fetch_err or err
             try:
-                for e in expand(fetch_ics(url), lo, hi):
+                for e in expand(parsed, lo, hi):
                     end = default_end(e)
                     if end < lo or e.start > hi:
                         continue
@@ -73,12 +91,28 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
         log["results"].append({"platform": "calendar", "ok": err is None, "count": len(mine), "error": err})
     else:
         state["myCalendar"], state["busy"] = [], []
-    try:
-        categorize_events(state)
-    except Exception as e:  # categories are a nice-to-have; never fail the sync over them
-        log["results"].append({"platform": "categories", "ok": False, "count": 0, "error": str(e)})
     state["lastSync"] = log
+    if tag:
+        tag_events(state)
     return log
+
+
+def tag_events(state: dict[str, Any]) -> None:
+    """Categorize new events and find pictures for those without one (fetches pages and asks Claude, so it takes a
+    few seconds). Both are nice-to-haves: a failure is noted in the sync log, never raised."""
+    def note(what: str, e: Exception) -> None:
+        if state.get("lastSync"):
+            state["lastSync"]["results"].append({"platform": what, "ok": False, "count": 0, "error": str(e)})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:  # independent: run side by side
+        jobs = {"categories": pool.submit(categorize_events, state), "images": pool.submit(find_images, state)}
+    for what, job in jobs.items():
+        if job.exception():
+            note(what, job.exception())
+    if not jobs["images"].exception():  # applied after both finish: the categorizer rewrites event records too
+        for eid, fields in jobs["images"].result().items():
+            if eid in state["events"]:
+                state["events"][eid] = {**state["events"][eid], **fields}
 
 
 def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str, Any]]:
@@ -91,6 +125,7 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
     now, dismissed, out = time.time(), set(state["dismissed"]), []
     mine = state["profile"].get("sloanProgram") or ""
     off = {pid for pid in CONNECTORS if not state["connections"].get(pid, {}).get("enabled")}
+    busy = BusyIndex(state["busy"])
     for ev in state["events"].values():
         if ts(ev["start"]) <= now or ev["id"] in dismissed:
             continue
@@ -101,13 +136,14 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
         if theirs != other_programs:
             continue
         s = state["scores"].get(ev["id"]) or {}
-        conflict = conflicts(ev, state["busy"])
+        cats = event_categories(ev)
+        conflict = conflicts(ev, busy)
         base = s.get("score", 0)
         reason = s.get("reason", "")
         out.append({
             # Until the AI has tagged an event, show the same keyword guesses the reason line uses, so "Matches food" and
             # the Food provided filter agree.
-            "event": {**ev, "category": category(ev), "categories": ordered(list(event_categories(ev)))},
+            "event": {**ev, "category": category(ev, cats), "categories": ordered(list(cats))},
             "score": round(base * 0.4) if conflict and state["profile"]["avoidConflicts"] else base,
             "reason": reason,
             "byAgent": s.get("source") == "claude",

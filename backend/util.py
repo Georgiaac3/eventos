@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from typing import Callable, Iterable, TypeVar
 from zoneinfo import ZoneInfo
+
+T = TypeVar("T")
+R = TypeVar("R")
 
 
 def now_iso() -> str:
@@ -36,3 +41,12 @@ def strip_html(s: str) -> str:
     s = re.sub(r"<[^>]+>", " ", s)
     s = s.replace("&nbsp;", " ").replace("&amp;", "&")
     return re.sub(r"\s+", " ", s).strip()
+
+
+def pmap(fn: Callable[[T], R], items: Iterable[T], workers: int = 8) -> list[R]:
+    """map() over network calls, run in parallel; results keep the input order. Exceptions propagate."""
+    items = list(items)
+    if len(items) <= 1:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+        return list(pool.map(fn, items))

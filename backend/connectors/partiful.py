@@ -7,9 +7,11 @@ import html as htmllib
 import json
 import re
 import time
+from urllib.parse import quote
 
 import httpx
 
+from ..util import pmap
 from .base import UA, RegisterResult, needs_action, price_from_text
 
 
@@ -46,6 +48,18 @@ def _walk_events(o, out: dict):
             _walk_events(v, out)
 
 
+def _image(img) -> str | None:
+    """The event's picture as Partiful's own pages load it. Uploads go through its image CDN (the raw storage link in
+    the data answers 403); built-in poster designs already have a public link."""
+    if not isinstance(img, dict):
+        return None
+    path = (img.get("upload") or {}).get("path")
+    if path:
+        return f"https://partiful.imgix.net/{quote(path)}?w=800&h=800&fit=clip"
+    url = img.get("url") or ""
+    return url if url.startswith("https://") and "firebasestorage" not in url else None
+
+
 def _from_explore(e: dict) -> dict | None:
     if e.get("status") not in (None, "PUBLISHED") or e.get("isPublic") is False:
         return None
@@ -68,6 +82,7 @@ def _from_explore(e: dict) -> dict | None:
         "host": e.get("hostName"),
         "tags": ["partiful", "social"],
         "category": "personal",
+        "imageUrl": _image(e.get("image")),
         "registered": going,
         "interested": interested,
         "waitlist": waitlist > 0,
@@ -86,12 +101,11 @@ class Partiful:
     def fetch_events(self, state):
         cfg = state["connections"]["partiful"]
         found: dict[str, dict] = {}
-        for place in (cfg.get("places") or ["boston"])[:3]:
-            code = CITY.get(place.strip().lower(), place.strip().lower())
-            if not code:
-                continue
-            r = httpx.get(f"https://partiful.com/explore/{code}", headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"},
-                          timeout=20, follow_redirects=True)
+        codes = [c for c in (CITY.get(p.strip().lower(), p.strip().lower()) for p in (cfg.get("places") or ["boston"])[:3]) if c]
+        pages = pmap(lambda code: httpx.get(f"https://partiful.com/explore/{code}",
+                                            headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"},
+                                            timeout=20, follow_redirects=True), codes)
+        for code, r in zip(codes, pages):
             if r.status_code >= 400:
                 raise RuntimeError(f"Partiful {r.status_code} for explore/{code}")
             m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)

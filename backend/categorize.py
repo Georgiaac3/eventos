@@ -10,7 +10,6 @@ import html as htmllib
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import anthropic
@@ -18,7 +17,7 @@ import httpx
 
 from . import config
 from .audience import AUDIENCE_VERSION, PROGRAMS
-from .util import strip_html, ts, words
+from .util import pmap, strip_html, ts, words
 
 # Keep in sync with CATEGORIES in lib/api.ts. The order is the display order: professional first, then
 # format (talk / workshop), then personal.
@@ -133,7 +132,7 @@ def _page_text(url: str | None) -> str:
     if not url or not url.startswith("http"):
         return ""
     try:
-        r = httpx.get(url, headers={"User-Agent": BROWSER_UA}, timeout=8, follow_redirects=True)
+        r = httpx.get(url, headers={"User-Agent": BROWSER_UA}, timeout=5, follow_redirects=True)
         if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
             return ""
         page = r.text
@@ -268,24 +267,25 @@ def categorize_events(state: dict[str, Any]) -> int:
     if not todo:
         return 0
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        pages = list(pool.map(lambda e: _page_text(e.get("url")), todo))
+    pages = pmap(lambda e: _page_text(e.get("url")), todo, workers=10)
     pairs = list(zip(todo, pages))
 
     results: dict[str, tuple[list[str], str]] = {}
     audience: dict[str, list[str]] = {}  # Claude only; the rule-based signals in audience.py need no storage
     if use_claude:
         c = _client()
-        for i in range(0, len(pairs), BATCH):
-            batch = pairs[i:i + BATCH]
+
+        def run(batch: list[tuple[dict[str, Any], str]]) -> dict[str, tuple[list[str], list[str]]]:
             try:
-                got = _by_claude(c, batch)
+                return _by_claude(c, batch)
             except (anthropic.APIError, json.JSONDecodeError, KeyError, TypeError):
-                got = {}
-            for ev, _ in batch:
-                if ev["id"] in got:
-                    results[ev["id"]] = (got[ev["id"]][0], "claude")
-                    audience[ev["id"]] = got[ev["id"]][1]
+                return {}
+        # All batches at once instead of one after another.
+        asked = {ev["id"] for ev, _ in pairs}
+        for got in pmap(run, [pairs[i:i + BATCH] for i in range(0, len(pairs), BATCH)], workers=4):
+            for eid, (cats, aud) in got.items():
+                if eid in asked:
+                    results[eid], audience[eid] = (cats, "claude"), aud
     for ev, page in pairs:
         if ev["id"] not in results:
             results[ev["id"]] = (by_keywords(ev, page), "keywords")

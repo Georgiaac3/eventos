@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from .. import config
+from ..util import pmap
 from .base import UA, RegisterResult, needs_action, price_label, simulated
 
 API = "https://api.lu.ma"
@@ -74,25 +75,28 @@ class Luma:
 
     def fetch_events(self, state):
         cfg = state["connections"]["luma"]
-        out = []
-        for place in filter(None, cfg.get("places", [])):
+
+        def place_events(place: str) -> list:
             r = _get(f"/url?url={_slug(place)}")
             pid = ((r or {}).get("data") or {}).get("place", {}).get("api_id")
             if r.get("kind") != "discover-place" or not pid:
                 raise RuntimeError(f'"{place}" is not a Luma city page')
             d = _get(f"/discover/get-paginated-events?discover_place_api_id={pid}&pagination_limit=50")
-            out += [x for x in (_to_event(en, f"luma:{_slug(place)}") for en in d.get("entries", [])) if x]
-        for cal in filter(None, cfg.get("calendars", [])):
+            return [x for x in (_to_event(en, f"luma:{_slug(place)}") for en in d.get("entries", [])) if x]
+
+        def calendar_events(cal: str) -> list:
             r = _get(f"/url?url={_slug(cal)}")
             calendar = ((r or {}).get("data") or {}).get("calendar") or {}
             if not calendar.get("api_id"):
                 raise RuntimeError(f'"{cal}" is not a Luma calendar')
             d = _get(f"/calendar/get-items?calendar_api_id={calendar['api_id']}&period=future&pagination_limit=50")
-            for en in d.get("entries", []):
-                x = _to_event({**en, "calendar": en.get("calendar") or calendar}, f"luma:{_slug(cal)}")
-                if x:
-                    out.append(x)
-        return out
+            return [x for x in (_to_event({**en, "calendar": en.get("calendar") or calendar}, f"luma:{_slug(cal)}")
+                                for en in d.get("entries", [])) if x]
+
+        # Every city and calendar at once; results keep the configured order.
+        jobs = [(place_events, x) for x in filter(None, cfg.get("places", []))] + \
+               [(calendar_events, x) for x in filter(None, cfg.get("calendars", []))]
+        return [ev for evs in pmap(lambda j: j[0](j[1]), jobs) for ev in evs]
 
     def register(self, ev, profile) -> RegisterResult:
         if not self.can_auto_register(ev):

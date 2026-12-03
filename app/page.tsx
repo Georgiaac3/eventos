@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { EventRow } from "@/components/EventRow";
+import { EventCard } from "@/components/EventCard";
 import { Markdown } from "@/components/Markdown";
 import {
-  type AgentRun, CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api,
-  dayKey, useAppState,
+  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api, askStream,
+  dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
 import { isActive, parseQuery, searchFeed } from "@/lib/search";
+import { useTypewriter } from "@/lib/useTypewriter";
 function greeting(tz: string) {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz }));
   return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
@@ -20,8 +21,8 @@ type DateRange = "any" | "this" | "next" | "other";
 const DATE_CHIPS: [DateRange, string][] = [["any", "Any date"], ["this", "This week"], ["next", "Next week"], ["other", "Other…"]];
 /** Order of the platform filter chips (after "All"). */
 const PLATFORM_ORDER: Platform[] = ["sloan", "harvard", "luma", "partiful", "eventbrite"];
-const FIRST = 5; // most relevant first; "Show more" reveals the rest
-const PAGE = 10;
+const FIRST = 12; // most relevant first (four rows of three boxes); "Show more" reveals the rest
+const PAGE = 12;
 
 export default function Home() {
   const router = useRouter();
@@ -38,8 +39,10 @@ export default function Home() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState(""); // title search across all tabs (separate from the Ask box)
   const [asking, setAsking] = useState(false);
-  const [answer, setAnswer] = useState<{ text: string; error?: boolean } | null>(null);
+  const [answer, setAnswer] = useState<{ text: string; error?: boolean; status?: string } | null>(null);
+  const typed = useTypewriter(answer && !answer.error ? answer.text : ""); // the answer, revealed word by word
   const [scanning, setScanning] = useState(false);
+  const reviewing = useReviewing(refresh); // the agent's review after a refresh; reload the feed when it's done
 
   useEffect(() => {
     if (state && !state.profile.onboarded) router.replace("/onboarding");
@@ -104,10 +107,17 @@ export default function Home() {
     e.preventDefault();
     if (!q.trim()) return;
     setAsking(true);
-    setAnswer(null);
+    setAnswer({ text: "", status: "Thinking…" });
+    let text = "";
     try {
-      const run = await api<AgentRun>("ask", { message: q });
-      setAnswer(run.error ? { text: run.error, error: true } : { text: run.summary || "Done." });
+      // The answer appears word by word; a status line shows what the agent is doing until the words start.
+      const run = await askStream(q, (ev) => {
+        if (ev.type === "text") text += ev.text;
+        else if (ev.type === "clear") text = "";
+        if (ev.type === "status") setAnswer({ text, status: ev.text });
+        else if (ev.type !== "done") setAnswer({ text, status: text ? undefined : "Thinking…" });
+      });
+      setAnswer(run.error ? { text: run.error, error: true } : { text: run.summary || text || "Done." });
       setQ("");
       refresh();
     } catch (err) {
@@ -117,10 +127,10 @@ export default function Home() {
     }
   }
 
-  async function scan() {
+  async function refreshNow() {
     setScanning(true);
     try {
-      await api("scan", {});
+      await scan();
       await refresh();
     } finally {
       setScanning(false);
@@ -135,7 +145,7 @@ export default function Home() {
       <p className="lede">
         {state.lastSync ? `Updated ${ago(state.lastSync.at)}` : "Not checked yet"}
         {" · "}
-        <button className="link" onClick={scan} disabled={scanning}>{scanning ? "Checking…" : "Refresh"}</button>
+        <button className="link" onClick={refreshNow} disabled={scanning || reviewing}>{scanning ? "Checking…" : reviewing ? "Reviewing your matches…" : "Refresh"}</button>
         {failed.length > 0 && (
           <> · <Link href="/sources" className="warn">{failed.map((f) => f.platform).join(", ")} didn&apos;t load</Link></>
         )}
@@ -149,7 +159,12 @@ export default function Home() {
       )}
       {answer && (
         <div className={`answer ${answer.error ? "err" : ""}`}>
-          {answer.error ? answer.text : <Markdown text={answer.text} />}
+          {answer.error ? answer.text : (
+            <>
+              {typed && <Markdown text={typed} />}
+              {answer.status && <div className="answer-status" aria-live="polite">{answer.status}</div>}
+            </>
+          )}
           <button className="x close" aria-label="Close" onClick={() => setAnswer(null)}>×</button>
         </div>
       )}
@@ -157,8 +172,8 @@ export default function Home() {
       {held.length > 0 && (
         <section className="callout">
           <div className="callout-title">I saved you {held.length === 1 ? "a spot" : `${held.length} spots`}. Still going?</div>
-          <div className="rows">
-            {held.map((r) => <EventRow key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+          <div className="cards">
+            {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
           </div>
         </section>
       )}
@@ -255,8 +270,8 @@ export default function Home() {
 
       {items.length > 0 ? (
         <>
-          <div className="rows">
-            {items.slice(0, shown).map((r) => <EventRow key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+          <div className="cards">
+            {items.slice(0, shown).map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
           </div>
           {items.length > shown && (
             <button className="more" onClick={() => setShown(shown + PAGE)}>Show more <span className="faint">({items.length - shown} more)</span></button>
