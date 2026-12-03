@@ -84,6 +84,8 @@ export interface FeedItem {
   canAutoSignup: boolean;
   /** Sloan programs the event is limited to; empty = open to everyone. */
   programs?: SloanProgram[];
+  /** Feed order: relevance + Sloan/Harvard boost + hot boost (backend/pipeline.py priority()). */
+  priority?: number;
 }
 
 /** "MBAn only", "MBA & LGO only"; empty when the event is open to everyone. */

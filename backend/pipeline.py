@@ -1,6 +1,7 @@
 """Sync platforms, rank events, sign-ups, and the rule-based fallback for when the agent is off."""
 from __future__ import annotations
 
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -81,12 +82,30 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
     return log
 
 
+# Feed order: Sloan, then Harvard, first. An event from another platform comes first only when it's clearly more
+# relevant (by more than the boost) or hot and relevant. `score` (relevance) itself is unchanged; this only orders.
+PLATFORM_BOOST = {"sloan": 15, "harvard": 8}
+HOT_BOOST, HOT_MIN_SCORE = 10, 40  # hot counts only for events relevant enough, so a marginal one selling out doesn't jump
+
+# Registration listings meant for companies, not students ("… Networking Night - Sponsor Registration").
+NOT_FOR_STUDENTS = re.compile(
+    r"\b(?:sponsors?|exhibitors?|vendors?)\s*(?:registration|sign[- ]?ups?|applications?|interest form)\b"
+    r"|\bregistration\s+for\s+(?:sponsors|exhibitors|vendors)\b", re.I)
+
+
+def priority(r: dict[str, Any]) -> int:
+    """Ordering key for the feed: relevance + platform boost + hot boost."""
+    hot = HOT_BOOST if r["hot"]["hot"] and r["score"] >= HOT_MIN_SCORE else 0
+    return r["score"] + PLATFORM_BOOST.get(r["event"]["platform"], 0) + hot
+
+
 def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str, Any]]:
     """Upcoming, non-dismissed events with relevance, hotness and conflicts — best first.
 
     Events limited to other Sloan programs (an EMBA-only reception for an MBAn student) are left out everywhere: feed,
     digests, alerts, the agent. With other_programs=True, returns only those events instead (for the page's
-    "Show events for other programs" link).
+    "Show events for other programs" link). Sponsor/exhibitor registration listings are left out too (students only).
+    Sorted by priority(): Sloan, then Harvard, first unless another event is clearly more relevant or hot.
     """
     now, dismissed, out = time.time(), set(state["dismissed"]), []
     mine = state["profile"].get("sloanProgram") or ""
@@ -96,6 +115,8 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
             continue
         if ev["platform"] in off and ev["id"] not in state["signups"]:
             continue  # source turned off: hide its events (kept stored, so turning it back on restores them); keep your sign-ups
+        if NOT_FOR_STUDENTS.search(ev.get("title") or "") and ev["id"] not in state["signups"]:
+            continue  # e.g. "Tech Summit Networking Night - Sponsor Registration": for companies, not students
         programs = restricted_to(ev)
         theirs = not eligible(programs, mine) and ev["id"] not in state["signups"]  # your sign-ups always show
         if theirs != other_programs:
@@ -116,7 +137,9 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
             "canAutoSignup": connector_for(ev).can_auto_register(ev),
             "programs": programs,  # Sloan programs it's limited to; [] = open to everyone
         })
-    out.sort(key=lambda r: (-r["score"], ts(r["event"]["start"])))
+    for r in out:
+        r["priority"] = priority(r)
+    out.sort(key=lambda r: (-r["priority"], ts(r["event"]["start"])))
     return out
 
 
@@ -166,7 +189,9 @@ def digest_by_rules(state: dict[str, Any]) -> dict[str, Any] | None:
     picks = [r for r in ranked(state)
              if not r["hot"]["hot"] and not r["event"].get("soldOut") and r["event"]["id"] not in state["signups"]
              and r["event"]["id"] not in seen and not (r["conflict"] and p["avoidConflicts"])
-             and r["score"] >= 35 and ts(r["event"]["start"]) < horizon][: p["digestMax"]]
+             and r["score"] >= 35 and ts(r["event"]["start"]) < horizon]
+    # The digest stays ordered by relevance alone (the Sloan/Harvard priority is for the For you and Selling fast lists).
+    picks = sorted(picks, key=lambda r: (-r["score"], ts(r["event"]["start"])))[: p["digestMax"]]
     if not picks:
         return None
     return make_digest(state, [r["event"]["id"] for r in picks], "Here's what's worth your time this week.")
