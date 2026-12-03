@@ -29,6 +29,14 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
     post({ action: "signup" });
   }
 
+  // Take it off your plans (Going tab, calendar, .ics feed). Same as "Remove from my plans" on the calendar page.
+  function remove() {
+    const onPlatform = signup?.status === "confirmed" && !signup.simulated;
+    const msg = `Remove “${ev.title}” from your plans?` +
+      (onPlatform ? `\n\nThis doesn't cancel your RSVP on ${PLATFORM[ev.platform]}. Do that there so someone else can take the spot.` : "");
+    if (window.confirm(msg)) post({ action: "release" });
+  }
+
   const tag =
     signup?.status === "confirmed" ? <span className="tag good">Going{signup.simulated ? " · dry-run" : ""}</span>
     : signup?.status === "held" ? <span className="tag hot">Spot saved</span>
@@ -83,7 +91,20 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
         {signup?.status === "needs_action" && (
           <a className="pill sm ghost" href={signup.actionUrl ?? ev.url} target="_blank" rel="noreferrer">Open ↗</a>
         )}
+        {(signup?.status === "confirmed" || signup?.status === "needs_action") && (
+          <button className="x" title="Remove from my plans" aria-label="Remove from my plans" disabled={busy} onClick={remove}>
+            <TrashIcon />
+          </button>
+        )}
       </div>
     </article>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+    </svg>
   );
 }
