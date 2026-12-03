@@ -367,6 +367,22 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 .file-info { flex: 1; min-width: 0; }
 .file-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-actions { display: flex; gap: 14px; font-size: 13px; flex: none; }
+/* What the agent took from the resume (under the file card). */
+.resume-profile { margin-top: 10px; padding: 14px 16px; border-radius: 12px; background: var(--hover); }
+.resume-profile-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.resume-profile-head .link { font-size: 13px; letter-spacing: 0; text-transform: none; }
+.resume-summary { margin: 0 0 10px; font-size: 14px; }
+.resume-facts { margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.resume-facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+.resume-facts dt { color: var(--muted); }
+.resume-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .resume-facts > div { grid-template-columns: 1fr; gap: 0; } }
+.chip-x { margin-left: 2px; font-size: 14px; line-height: 1; color: inherit; opacity: .7; }
+.chip-x:hover { opacity: 1; }
+.chip-input { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line);
+  padding: 4px 2px; outline: none; min-width: 120px; }
+.chip-input:focus { border-color: var(--ink); }
 .fade { animation: fade .4s ease both; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .skeleton { height: 14px; border-radius: 4px; background: var(--hover); margin: 14px 0; }
