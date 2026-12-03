@@ -7,7 +7,7 @@ import { EventRow } from "@/components/EventRow";
 import { Markdown } from "@/components/Markdown";
 import {
   type AgentRun, CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api,
-  dayKey, useAppState,
+  dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
 import { isActive, parseQuery, searchFeed } from "@/lib/search";
 function greeting(tz: string) {
@@ -40,6 +40,7 @@ export default function Home() {
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<{ text: string; error?: boolean } | null>(null);
   const [scanning, setScanning] = useState(false);
+  const reviewing = useReviewing(refresh); // the agent's review after a refresh; reload the feed when it's done
 
   useEffect(() => {
     if (state && !state.profile.onboarded) router.replace("/onboarding");
@@ -117,10 +118,10 @@ export default function Home() {
     }
   }
 
-  async function scan() {
+  async function refreshNow() {
     setScanning(true);
     try {
-      await api("scan", {});
+      await scan();
       await refresh();
     } finally {
       setScanning(false);
@@ -135,7 +136,7 @@ export default function Home() {
       <p className="lede">
         {state.lastSync ? `Updated ${ago(state.lastSync.at)}` : "Not checked yet"}
         {" · "}
-        <button className="link" onClick={scan} disabled={scanning}>{scanning ? "Checking…" : "Refresh"}</button>
+        <button className="link" onClick={refreshNow} disabled={scanning || reviewing}>{scanning ? "Checking…" : reviewing ? "Reviewing your matches…" : "Refresh"}</button>
         {failed.length > 0 && (
           <> · <Link href="/sources" className="warn">{failed.map((f) => f.platform).join(", ")} didn&apos;t load</Link></>
         )}

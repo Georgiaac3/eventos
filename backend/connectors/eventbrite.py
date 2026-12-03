@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ..util import pmap
 from .base import RegisterResult, needs_action, price_label
 
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
@@ -79,17 +80,18 @@ def _from_search(e: dict) -> dict | None:
 def _prices(ids: list[str]) -> dict[str, str]:
     """{event id: price label}. The city pages carry no prices, so ask the public event-details
     endpoint Eventbrite's own site uses, in batches. Best effort: a failed batch just leaves no price."""
-    out = {}
-    for i in range(0, len(ids), 20):
-        batch = ids[i:i + 20]
+    def batch_events(batch: list[str]) -> list[dict]:
         try:
             r = httpx.get("https://www.eventbrite.com/api/v3/destination/events/",
                           params={"event_ids": ",".join(batch), "expand": "ticket_availability", "page_size": len(batch)},
                           headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"}, timeout=20)
             r.raise_for_status()
-            events = r.json().get("events") or []
+            return r.json().get("events") or []
         except Exception:
-            continue
+            return []
+
+    out = {}
+    for events in pmap(batch_events, [ids[i:i + 20] for i in range(0, len(ids), 20)]):  # all batches at once
         for e in events:
             label = _price(e.get("ticket_availability") or {})
             if label and e.get("id"):

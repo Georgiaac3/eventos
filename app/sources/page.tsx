@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { CityPicker } from "@/components/CityPicker";
 import { SettingsTabs } from "@/components/Nav";
-import { type Connections, api, useAppState } from "@/lib/api";
+import { type Connections, api, scan, useAppState } from "@/lib/api";
 import type { CityPlatform } from "@/lib/cities";
 
 type Key = Exclude<keyof Connections, "calendars">;
@@ -97,7 +97,7 @@ export default function Sources() {
     }
     try {
       await api("connections", body);
-      await api("scan", {});
+      await scan();
       await refresh();
       setStatus("saved");
       setDirty(false);

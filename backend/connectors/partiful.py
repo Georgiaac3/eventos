@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from ..util import pmap
 from .base import UA, RegisterResult, needs_action, price_from_text
 
 
@@ -86,12 +87,11 @@ class Partiful:
     def fetch_events(self, state):
         cfg = state["connections"]["partiful"]
         found: dict[str, dict] = {}
-        for place in (cfg.get("places") or ["boston"])[:3]:
-            code = CITY.get(place.strip().lower(), place.strip().lower())
-            if not code:
-                continue
-            r = httpx.get(f"https://partiful.com/explore/{code}", headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"},
-                          timeout=20, follow_redirects=True)
+        codes = [c for c in (CITY.get(p.strip().lower(), p.strip().lower()) for p in (cfg.get("places") or ["boston"])[:3]) if c]
+        pages = pmap(lambda code: httpx.get(f"https://partiful.com/explore/{code}",
+                                            headers={"User-Agent": BROWSER_UA, "Accept-Language": "en-US"},
+                                            timeout=20, follow_redirects=True), codes)
+        for code, r in zip(codes, pages):
             if r.status_code >= 400:
                 raise RuntimeError(f"Partiful {r.status_code} for explore/{code}")
             m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)

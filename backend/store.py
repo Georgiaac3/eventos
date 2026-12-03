@@ -98,11 +98,10 @@ def onboarded_users() -> list[str]:
 # ── resume ─────────────────────────────────────────────────────
 # Kept out of the state dict: the file can be megabytes and only the agent's resume tool needs the bytes.
 
-def resume_info(user_id: str) -> dict[str, Any] | None:
+def _resume_info(c: Connection, user_id: str) -> dict[str, Any] | None:
     """The uploaded resume's metadata (no file contents), or None."""
-    with db.engine().connect() as c:
-        r = c.execute(select(resumes.c.filename, resumes.c.size, resumes.c.uploaded_at)
-                      .where(resumes.c.user_id == user_id)).first()
+    r = c.execute(select(resumes.c.filename, resumes.c.size, resumes.c.uploaded_at)
+                  .where(resumes.c.user_id == user_id)).first()
     return {"filename": r.filename, "size": r.size, "uploadedAt": _iso(r.uploaded_at)} if r else None
 
 
@@ -130,7 +129,9 @@ def reset(user_id: str, email: str = "") -> None:
 
 # ── load ───────────────────────────────────────────────────────
 
-def load(user_id: str) -> dict[str, Any]:
+def load(user_id: str, read_only: bool = False) -> dict[str, Any]:
+    """The user's state. read_only=True (for GET /api/state) skips the copy save() diffs against, and also reads the
+    resume's metadata on the same connection as s["resume"]."""
     s = default_state()
     with db.engine().connect() as c:
         def rows(t: Table, *order):
@@ -167,9 +168,12 @@ def load(user_id: str) -> dict[str, Any]:
         s["myCalendar"] = [{"title": r["title"], "start": _iso(r["starts_at"]), "end": _iso(r["ends_at"]), "allDay": r["all_day"],
                             "location": r["location"], "free": r["free"]}
                            for r in rows(calendar_entries, calendar_entries.c.starts_at, calendar_entries.c.id)]
+        if read_only:
+            s["resume"] = _resume_info(c, user_id)
     s["busy"] = [{"start": m["start"], "end": m["end"]} for m in s["myCalendar"] if not m["allDay"] and not m["free"]]
     s["_user"] = user_id
-    s["_loaded"] = copy.deepcopy(s)
+    if not read_only:
+        s["_loaded"] = copy.deepcopy(s)
     return s
 
 

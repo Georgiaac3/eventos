@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type CalEntry, WeekCalendar } from "@/components/WeekCalendar";
-import { api, useAppState } from "@/lib/api";
+import { api, scan, useAppState } from "@/lib/api";
 
 const toList = (s: string) => s.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
 
@@ -57,7 +57,7 @@ export default function Calendar() {
     setErr(null);
     try {
       await api("connections", { calendars: { icsUrls: urls } });
-      await api("scan", {});
+      await scan();
       await refresh();
       setLinks(urls.join("\n"));
       setEditing(false);

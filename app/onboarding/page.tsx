@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { SettingsTabs } from "@/components/Nav";
 import { ResumeUpload } from "@/components/ResumeUpload";
 import { type Answer, Calibration } from "@/components/Calibration";
-import { type FeedItem, type Profile, SLOAN_PROGRAMS, api, useAppState } from "@/lib/api";
+import { type FeedItem, type Profile, SLOAN_PROGRAMS, api, startReview, useAppState } from "@/lib/api";
 
 /** Suggested interests, grouped the way Sloan groups its clubs (professional / social / cultural & affiliation). */
 const GROUPS: [string, string[]][] = [
@@ -75,7 +75,8 @@ export default function Onboarding() {
     setSaving(true);
     setErr(null);
     try {
-      await api("calibration/answers", { answers });
+      const r = await api<{ agentPending?: boolean }>("calibration/answers", { answers });
+      if (r.agentPending) startReview(); // the feed shows now; the agent's ratings land when it's done
       router.push("/");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));

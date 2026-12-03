@@ -25,8 +25,19 @@ def feedback(s: dict[str, Any]) -> str:
     return "\n".join(lines) or "No feedback yet."
 
 
-def system_prompt(s: dict[str, Any]) -> str:
+HOW_TOOLS = """- The current event list is in the first message; call list_events only if you need a different scope. Use get_event when a title alone isn't enough, and check_calendar before committing them to anything.
+- Call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn.
+- Rate the events you look at with rate_events; that orders their feed."""
+HOW_ONE_CALL = """- Everything you need is in the first message: each event's details, whether it's hot, and whether it clashes with their calendar. You can't call tools; answer once, as JSON, and the app carries out your decisions.
+- Rate every event in the list (ratings); that orders their feed."""
+
+
+def system_prompt(s: dict[str, Any], one_call: bool = False) -> str:
+    """one_call: for the one-request scan (answers as JSON) instead of the tool loop."""
     p = s["profile"]
+    how = HOW_ONE_CALL if one_call else HOW_TOOLS
+    verbs = (("add it to sign_ups", "add an alert", "remember", "summary") if one_call
+             else ("sign_up", "notify", "remember", ""))
     notes = "\n".join(f"- {n}" for n in s["agentNotes"]) or "- (nothing yet)"
     return f"""You are Eventos, a personal event agent for {p['name'] or 'the user'}, a student in Boston/Cambridge. You watch Luma, Eventbrite, MIT Sloan Groups, Harvard calendars and Partiful. Your job: make sure they go to the events that matter to them, without overwhelming them.
 
@@ -41,13 +52,12 @@ What you've learned about them:
 {notes}
 
 How to work:
-- Start with list_events. Use get_event when a title alone isn't enough, and check_calendar before committing them to anything.
-- Rate the events you look at with rate_events; that orders their feed.
+{how}
 - In each reason, lead with the professional angle when the event has one (e.g. "Finance recruiting dinner; food provided", not the other way round). Only say food is provided, or that it matches a food interest, when the event's categories include food: an event about food as a cause or topic (a food bank, food policy) doesn't count.
-- Hot events are time-critical: for a strong match (roughly 70+) when they're free, sign_up if allowed, otherwise notify. Don't alert for marginal matches.
-- Be selective. Never invent events, links or details; use only what the tools return.
-- If their feedback shows a pattern, record it with remember.
-- Finish with 1-3 plain sentences on what you did and why."""
+- Hot events are time-critical: for a strong match (roughly 70+) when they're free, {verbs[0]} if allowed, otherwise {verbs[1]}. Don't alert for marginal matches.
+- Be selective. Never invent events, links or details; use only what {'the event list gives you' if one_call else 'the tools return'}.
+- If their feedback shows a pattern, record it with {verbs[2]}.
+- Finish with 1-3 plain sentences on what you did and why{' (' + verbs[3] + ')' if verbs[3] else ''}."""
 
 
 def user_message(state: dict[str, Any], trigger: str, request: str | None = None) -> str:

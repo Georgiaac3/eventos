@@ -7,6 +7,12 @@ An agent that finds the events worth your time across **Luma, Eventbrite, MIT Sl
 - **Database & login:** Supabase (Postgres + Auth), schema versioned with Alembic in `migrations/`
 - **Agent:** Claude Opus 5.5 through any Anthropic-compatible endpoint (e.g. Parley), with a tool loop in `backend/agent.py`
 
+**Speed.** Refresh (and the sign-up step) syncs every source and calendar feed in parallel and answers right away; tagging
+new events and the agent's review (ratings, alerts, held spots) follow as a second request (`/api/agent/scan`). A scan is a
+single Claude call that answers with JSON, which the app carries out through the same tools and limits; it's skipped
+entirely when there's nothing new to rate or act on. Digests and "Ask" use the tool loop. "Ask" uses `ANTHROPIC_MODEL`;
+scans and digests use the faster `AGENT_FAST_MODEL` (default Sonnet 5.5).
+
 ## Run locally
 
 Works the same on Mac, Linux and Windows (PowerShell). Needs Python 3.12+ and Node 20+.

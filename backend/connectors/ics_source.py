@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 
 from ..ics import fetch_ics
-from ..util import strip_html
+from ..util import pmap, strip_html
 from .base import RegisterResult, needs_action
 
 
@@ -25,8 +25,8 @@ class IcsSource:
     def fetch_events(self, state):
         out, seen, titles = [], set(), set()
         urls = [u for u in state["connections"][self.id].get("icsUrls", []) if u] or list(self.default_urls)
-        for url in urls:
-            for e in sorted(fetch_ics(url), key=lambda e: e.start):
+        for url, feed in zip(urls, pmap(fetch_ics, urls)):  # all feeds at once; processed in the configured order
+            for e in sorted(feed, key=lambda e: e.start):
                 if e.start.timestamp() < time.time() or e.uid in seen:
                     continue
                 seen.add(e.uid)

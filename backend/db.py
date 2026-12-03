@@ -14,7 +14,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.engine import Engine
-from sqlalchemy.pool import NullPool
 
 from . import config
 
@@ -192,6 +191,8 @@ def engine() -> Engine:
         raise RuntimeError("Set DATABASE_URL (your Supabase Postgres connection string, or a local Postgres).")
     # Supabase's transaction pooler (port 6543) doesn't support prepared statements.
     kw: dict = {"connect_args": {"prepare_threshold": None}}
-    # Serverless: no pool to keep warm between invocations; Supabase's pooler does the pooling.
-    kw.update({"poolclass": NullPool} if config.ON_VERCEL else {"pool_pre_ping": True})
+    # Keep a few connections open and reuse them: opening one (TCP + TLS + auth to Supabase's pooler) costs more than
+    # most queries, and a page load used to open two. Vercel reuses warm instances between requests, so this pays off
+    # there too. pre_ping replaces a connection the pooler closed while the instance sat idle; recycle retires old ones.
+    kw.update(pool_size=2, max_overflow=4, pool_pre_ping=True, pool_recycle=300)
     return create_engine(sqlalchemy_url(config.DATABASE_URL), **kw)

@@ -73,7 +73,8 @@ class ToolRunner:
         self.steps.append({"tool": name, "input": json.dumps(args)[:300], "result": out[:400]})
         return out
 
-    def t_list_events(self, scope: str, limit: int) -> str:
+    def rows(self, scope: str) -> list[dict[str, Any]]:
+        """ranked() rows for a list_events scope, soonest first."""
         s = self.s
         notified = {i for n in s["notifications"] for i in n.get("eventIds", [])}
         digested = {i for d in s["digests"] for i in d["eventIds"]}
@@ -83,8 +84,28 @@ class ToolRunner:
         elif scope == "unseen":
             rows = [r for r in rows if r["event"]["id"] not in notified | digested and r["event"]["id"] not in s["signups"]]
         rows.sort(key=lambda r: ts(r["event"]["start"]))
+        return rows
+
+    def rated(self, event_id: str) -> bool:
+        """Has the agent rated this event for the current profile (or the user answered for it)?"""
+        sc = self.s["scores"].get(event_id) or {}
+        return sc.get("source") == "user" or (sc.get("source") == "claude" and sc.get("profileHash") == self.hash)
+
+    def needs_review(self, hot_limit: int = 30, unseen_limit: int = 60) -> bool:
+        """Would a scan have anything to do? Yes when an event it would be shown isn't rated yet, or a hot event that
+        matches well (score at least the higher of the user's hot threshold and 70) hasn't been alerted or signed up."""
+        hot, unseen = self.rows("hot")[:hot_limit], self.rows("unseen")[:unseen_limit]
+        if any(not self.rated(r["event"]["id"]) for r in hot + unseen):
+            return True
+        acted = {i for n in self.s["notifications"] for i in n.get("eventIds", [])} | set(self.s["signups"])
+        bar = max(self.s["profile"]["hotThreshold"], 70)
+        return any(r["event"]["id"] not in acted and r["score"] >= bar for r in hot)
+
+    def t_list_events(self, scope: str, limit: int, about: bool = False) -> str:
+        """about=True adds the start of each description (for the one-call scan, which can't call get_event)."""
+        s = self.s
         lines = []
-        for r in rows[: max(1, min(limit, 80))]:
+        for r in self.rows(scope)[: max(1, min(limit, 80))]:
             e, sc = r["event"], s["scores"].get(r["event"]["id"], {})
             lines.append(" | ".join(str(x) for x in [
                 f"id={e['id']}", f'"{e["title"]}"', fmt_local(e["start"], self.tz), LABEL[e["platform"]],
@@ -95,6 +116,7 @@ class ToolRunner:
                 f"signup={s['signups'][e['id']]['status']}" if e["id"] in s["signups"] else None,
                 "auto-signup-possible" if r["canAutoSignup"] else "signup-via-link-only",
                 f"your-rating={sc['score']}" if sc.get("source") == "claude" and sc.get("profileHash") == self.hash else None,
+                f'about="{" ".join((e.get("description") or "").split())[:200]}"' if about and e.get("description") else None,
             ] if x))
         return "\n".join(lines) or "No events match."
 

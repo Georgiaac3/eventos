@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import time
+from bisect import bisect_left
+from itertools import accumulate
 from typing import Any
 
 from .categorize import CATEGORIES_VERSION, PRO_CATEGORIES, by_keywords
@@ -59,9 +61,10 @@ def is_pro_interest(interest: str) -> bool:
     return i in PRO_INTERESTS or bool(INTEREST_CATEGORIES.get(i, set()) & PRO_CATEGORIES) or bool(set(words(i)) & PRO)
 
 
-def category(ev: dict[str, Any]) -> str:
-    """professional / personal. Any professional side wins: a finance club dinner is professional."""
-    if event_categories(ev) & PRO_CATEGORIES:
+def category(ev: dict[str, Any], cats: set[str] | None = None) -> str:
+    """professional / personal. Any professional side wins: a finance club dinner is professional.
+    Pass `cats` (event_categories(ev)) when you already have it, to skip recomputing it."""
+    if (event_categories(ev) if cats is None else cats) & PRO_CATEGORIES:
         return "professional"
     if set(words(f"{ev['title']} {' '.join(ev.get('tags') or [])}")) & (PRO - FORMAT_WORDS):
         return "professional"
@@ -76,10 +79,28 @@ def categories_key(ev: dict[str, Any]) -> str:
     return f"{CATEGORIES_VERSION}:{','.join(sorted(event_categories(ev)))}"
 
 
-def conflicts(ev: dict[str, Any], busy: list[dict[str, str]]) -> bool:
+class BusyIndex:
+    """The user's busy blocks, parsed once and sorted, for fast clash checks.
+
+    A busy block clashes with [s, e) when it starts before e and ends after s. Among the blocks starting before e
+    (a prefix of the sorted list, found by binary search), one ends after s exactly when the latest end in that
+    prefix does, so each check is O(log n) instead of re-parsing every block for every event.
+    """
+
+    def __init__(self, busy: list[dict[str, str]]):
+        blocks = sorted((ts(b["start"]), ts(b["end"])) for b in busy)
+        self.starts = [a for a, _ in blocks]
+        self.max_end = list(accumulate((b for _, b in blocks), max))
+
+    def overlaps(self, s: float, e: float) -> bool:
+        i = bisect_left(self.starts, e)
+        return i > 0 and self.max_end[i - 1] > s
+
+
+def conflicts(ev: dict[str, Any], busy: BusyIndex) -> bool:
     s = ts(ev["start"])
     e = ts(ev["end"]) if ev.get("end") else s + 7200
-    return any(ts(b["start"]) < e and ts(b["end"]) > s for b in busy)
+    return busy.overlaps(s, e)
 
 
 def heuristic(ev: dict[str, Any], p: dict[str, Any]) -> tuple[int, str]:
@@ -104,7 +125,7 @@ def heuristic(ev: dict[str, Any], p: dict[str, Any]) -> tuple[int, str]:
     hits.sort(key=lambda i: not is_pro_interest(i))  # professional matches first: "Matches finance, food"
     about = {w for w in words(p["about"]) if len(w) > 3}
     score += min(12, 4 * len(about & (set(title) | set(tags) | desc)))
-    cat = category(ev)
+    cat = category(ev, cats)
     pref = p["professionalMix"] / 100 if cat == "professional" else 1 - p["professionalMix"] / 100
     score += round(pref * 20)
     days = (ts(ev["start"]) - time.time()) / 86400
