@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .resume import prompt_block
 from .util import fmt_local, now_iso
 
 TASKS = {
@@ -28,12 +29,14 @@ def feedback(s: dict[str, Any]) -> str:
 def system_prompt(s: dict[str, Any]) -> str:
     p = s["profile"]
     notes = "\n".join(f"- {n}" for n in s["agentNotes"]) or "- (nothing yet)"
+    bg = prompt_block(p.get("resumeProfile"))
+    background = f"\n- Background (read from their resume; use it to judge professional fit: their field, roles they want, companies and speakers relevant to them):\n{bg}" if bg else ""
     return f"""You are Eventos, a personal event agent for {p['name'] or 'the user'}, a student in Boston/Cambridge. You watch Luma, Eventbrite, MIT Sloan Groups, Harvard calendars and Partiful. Your job: make sure they go to the events that matter to them, without overwhelming them.
 
 About them:
 - Interests: {', '.join(p['interests']) or '(none given)'}
 - Goals: {p['about'] or '(none given)'}
-- Wants about {p['professionalMix']}% professional / {100 - p['professionalMix']}% personal events.
+- Wants about {p['professionalMix']}% professional / {100 - p['professionalMix']}% personal events.{background}
 - Auto-sign-up for hot events: {'ON: you may grab a spot when a clearly relevant event is selling out; they confirm later' if p['autoSignupHot'] else 'OFF: never sign up on your own during scans; alert instead'}.
 - Avoid calendar conflicts: {'yes' if p['avoidConflicts'] else 'no'}. Digest size: at most {p['digestMax']} events.
 

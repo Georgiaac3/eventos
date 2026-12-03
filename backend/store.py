@@ -35,6 +35,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "hotThreshold": 60,
     "avoidConflicts": True,
     "timezone": "America/New_York",
+    "resumeProfile": None,  # background read from the uploaded resume (backend/resume.py); None without one
 }
 DEFAULT_CONNECTIONS: dict[str, Any] = {
     "luma": {"enabled": True, "places": ["boston"], "calendars": []},
@@ -96,7 +97,7 @@ def onboarded_users() -> list[str]:
 
 
 # ── resume ─────────────────────────────────────────────────────
-# Kept out of the state dict: the file can be megabytes and only the agent's resume tool needs the bytes.
+# Kept out of the state dict: the file can be megabytes. It's read once into profile["resumeProfile"] (backend/resume.py).
 
 def resume_info(user_id: str) -> dict[str, Any] | None:
     """The uploaded resume's metadata (no file contents), or None."""
@@ -114,6 +115,14 @@ def save_resume(user_id: str, filename: str, content_type: str, data: bytes) -> 
         c.execute(insert(resumes).values(user_id=user_id, **row)
                   .on_conflict_do_update(index_elements=[resumes.c.user_id], set_=row))
     return {"filename": filename, "size": len(data), "uploadedAt": _iso(row["uploaded_at"])}
+
+
+def resume_file(user_id: str) -> tuple[str, str, bytes] | None:
+    """(filename, content type, bytes) of the uploaded resume, or None."""
+    with db.engine().connect() as c:
+        r = c.execute(select(resumes.c.filename, resumes.c.content_type, resumes.c.data)
+                      .where(resumes.c.user_id == user_id)).first()
+    return (r.filename, r.content_type, bytes(r.data)) if r else None
 
 
 def delete_resume(user_id: str) -> None:

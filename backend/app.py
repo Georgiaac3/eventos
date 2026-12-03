@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Annotated, Any, Callable, Literal
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import config, store
+from . import config, resume, store
 from .auth import User, current_user
 from .agent import run_agent
 from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all
@@ -119,8 +119,19 @@ RESUME_MAX_BYTES = 4 * 1024 * 1024
 RESUME_TYPES = {  # extension → (stored content type, magic bytes the file must start with)
     ".pdf": ("application/pdf", b"%PDF"),
     ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"PK\x03\x04"),
-    ".doc": ("application/msword", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+    # Old .doc (Word 97-2003) isn't accepted: it can't be read reliably. Users save it as PDF instead.
 }
+
+
+def _read_resume(user_id: str, filename: str, content_type: str, data: bytes) -> dict[str, Any]:
+    """Build the background profile from the file and store it; {"profile", "profileError"} for the page."""
+    try:
+        rp, err = resume.build_profile(filename, content_type, data), None
+    except resume.ResumeError as e:
+        rp, err = None, str(e)
+    with store.transaction(user_id) as s:
+        s["profile"]["resumeProfile"] = rp
+    return {"profile": rp, "profileError": err}
 
 
 @app.post("/api/resume")
@@ -129,7 +140,7 @@ async def post_resume(request: Request, x_filename: str = Header(default="resume
     filename = unquote(x_filename).replace("/", "_").replace("\\", "_").strip()[:200] or "resume"
     kind = RESUME_TYPES.get(Path(filename).suffix.lower())
     if not kind:
-        raise HTTPException(415, "Upload a PDF or Word file (.pdf, .doc or .docx).")
+        raise HTTPException(415, "Upload a PDF or Word (.docx) file. For an older .doc file, save it as PDF first.")
     if int(request.headers.get("content-length") or 0) > RESUME_MAX_BYTES:
         raise HTTPException(413, "That file is over 4 MB. Try exporting a smaller PDF.")
     data = await request.body()
@@ -138,12 +149,40 @@ async def post_resume(request: Request, x_filename: str = Header(default="resume
     content_type, magic = kind
     if not data.startswith(magic):
         raise HTTPException(415, "That file doesn't look like a real PDF or Word document.")
-    return await run_in_threadpool(store.save_resume, user.id, filename, content_type, data)
+    info = await run_in_threadpool(store.save_resume, user.id, filename, content_type, data)
+    # Read it right away (one AI call); the file is kept even if reading fails, and can be retried.
+    return {**info, **await run_in_threadpool(_read_resume, user.id, filename, content_type, data)}
+
+
+@app.post("/api/resume/analyze")
+def analyze_resume(user: User = Depends(current_user)) -> dict[str, Any]:
+    """Read the stored resume again (e.g. one uploaded before resume reading existed, or after a failure)."""
+    f = store.resume_file(user.id)
+    if not f:
+        raise HTTPException(404, "No resume uploaded.")
+    return _read_resume(user.id, *f)
+
+
+class ResumeProfileIn(BaseModel):
+    summary: str = Field(max_length=400)
+    keywords: list[Annotated[str, Field(max_length=60)]] = Field(max_length=30)
+
+
+@app.post("/api/resume/profile")
+def edit_resume_profile(body: ResumeProfileIn, user: User = Depends(current_user)) -> dict[str, Any]:
+    """The user's corrections to what was read from their resume."""
+    with store.transaction(user.id) as s:
+        if not s["profile"].get("resumeProfile"):
+            raise HTTPException(404, "No resume profile to edit.")
+        s["profile"]["resumeProfile"] = resume.apply_edit(s["profile"]["resumeProfile"], body.summary, body.keywords)
+        return {"profile": s["profile"]["resumeProfile"]}
 
 
 @app.post("/api/resume/delete")
 def delete_resume(user: User = Depends(current_user)) -> dict[str, bool]:
     store.delete_resume(user.id)
+    with store.transaction(user.id) as s:
+        s["profile"]["resumeProfile"] = None  # the background read from it goes too
     return {"ok": True}
 
 

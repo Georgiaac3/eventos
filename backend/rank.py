@@ -16,11 +16,20 @@ PRO = {"career", "recruit", "recruiting", "network", "networking", "founder", "f
 # Words for the event's format, not its purpose: a pottery workshop or a book talk isn't professional.
 FORMAT_WORDS = {"workshop", "talk", "lecture", "panel", "case"}
 PERSONAL = {"party", "dinner", "potluck", "music", "jazz", "concert", "run", "yoga", "fitness", "art", "comedy", "wine",
-            "food", "social", "friends", "game", "hike", "dance", "pottery", "movie", "reading", "book"}
+            "food", "social", "friends", "game", "hike", "dance", "pottery", "movie", "reading", "book",
+            "pilates", "pickleball", "sport", "sports", "tournament", "workout", "gym", "barre", "boxing", "ski", "skiing",
+            "soccer", "basketball", "tennis", "volleyball", "climbing", "trivia", "karaoke", "brunch", "tango", "salsa",
+            "museum", "film", "screening", "theater", "theatre", "gallery", "exhibition", "celebration", "holiday"}
+# Categories that make an event personal when nothing marks it professional.
+PERSONAL_CATEGORIES = {"food", "party", "arts", "sports", "culture"}
 
 
 def profile_hash(p: dict[str, Any]) -> str:
-    return json.dumps([sorted(p["interests"]), p["about"], p["professionalMix"]])
+    parts: list[Any] = [sorted(p["interests"]), p["about"], p["professionalMix"]]
+    rp = p.get("resumeProfile")
+    if rp:  # only when there is one, so users without a resume keep their existing scores
+        parts.append([rp.get("summary"), sorted(rp.get("keywords") or [])])
+    return json.dumps(parts)
 
 
 # Interests that stand for a feed category: "Matches <interest>" is only said when the event has one of these
@@ -60,14 +69,19 @@ def is_pro_interest(interest: str) -> bool:
 
 
 def category(ev: dict[str, Any]) -> str:
-    """professional / personal. Any professional side wins: a finance club dinner is professional."""
-    if event_categories(ev) & PRO_CATEGORIES:
+    """professional / personal. Any professional side wins: a finance club dinner is professional. But an event needs
+    some professional sign to count as one: a pilates class or a pickleball tournament is personal."""
+    cats = event_categories(ev)
+    if cats & PRO_CATEGORIES:
         return "professional"
     if set(words(f"{ev['title']} {' '.join(ev.get('tags') or [])}")) & (PRO - FORMAT_WORDS):
         return "professional"
     if ev.get("category"):  # the platform's own guess (Partiful: personal)
         return ev["category"]
+    if cats & PERSONAL_CATEGORIES:
+        return "personal"
     w = set(words(f"{ev['title']} {' '.join(ev.get('tags') or [])} {(ev.get('description') or '')[:300]}"))
+    # Nothing known either way (not yet tagged by the AI) stays professional: research talks, pitch nights.
     return "personal" if len(w & PERSONAL) > len(w & PRO) else "professional"
 
 
@@ -104,12 +118,31 @@ def heuristic(ev: dict[str, Any], p: dict[str, Any]) -> tuple[int, str]:
     hits.sort(key=lambda i: not is_pro_interest(i))  # professional matches first: "Matches finance, food"
     about = {w for w in words(p["about"]) if len(w) > 3}
     score += min(12, 4 * len(about & (set(title) | set(tags) | desc)))
+    # Background from the resume: its keywords ("fintech", "private equity") count like a lighter interest.
+    taken = {i.lower().strip() for i in p["interests"]}
+    background: list[str] = []
+    bonus = 0
+    # Matched as a phrase: "data science" must appear as those two words in a row, not "data" here and "science" there.
+    head = f" {' '.join(title)} {' '.join(tags)} "
+    body = f" {' '.join(words(ev.get('description', '')))} "
+    for kw in ((p.get("resumeProfile") or {}).get("keywords") or []):
+        kw_words = words(kw)
+        if not kw_words or kw.lower() in taken:
+            continue
+        phrase = f" {' '.join(kw_words)} "
+        if phrase in head:
+            bonus, _ = bonus + 8, background.append(kw)
+        elif phrase in body:
+            bonus, _ = bonus + 4, background.append(kw)
+    score += min(16, bonus)
     cat = category(ev)
     pref = p["professionalMix"] / 100 if cat == "professional" else 1 - p["professionalMix"] / 100
     score += round(pref * 20)
     days = (ts(ev["start"]) - time.time()) / 86400
     score += round(8 * (1 - days / 14)) if days < 14 else 0
-    reason = f"Matches {', '.join(hits[:3])}" if hits else ("Professional event near you" if cat == "professional" else "Social event near you")
+    reason = (f"Matches {', '.join(hits[:3])}" if hits
+              else f"Fits your background: {', '.join(background[:3])}" if background
+              else "Professional event near you" if cat == "professional" else "Social event near you")
     return max(0, min(100, score)), reason
 
 
