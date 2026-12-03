@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { categoryLabels, type FeedItem, PLATFORM, type Signup, api, programsLabel, when } from "@/lib/api";
 
 /** One event: date, title, one line of details, one status tag, one action. */
@@ -29,12 +30,12 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
     post({ action: "signup" });
   }
 
-  // Take it off your plans (Going tab, calendar, .ics feed). Same as "Remove from my plans" on the calendar page.
+  // Removing takes it off your plans (Going tab, calendar, .ics feed), like "Remove from my plans" on the calendar page.
+  const [confirming, setConfirming] = useState(false);
+  const onPlatform = signup?.status === "confirmed" && !signup.simulated; // a real RSVP we can't cancel for you
   function remove() {
-    const onPlatform = signup?.status === "confirmed" && !signup.simulated;
-    const msg = `Remove “${ev.title}” from your plans?` +
-      (onPlatform ? `\n\nThis doesn't cancel your RSVP on ${PLATFORM[ev.platform]}. Do that there so someone else can take the spot.` : "");
-    if (window.confirm(msg)) post({ action: "release" });
+    setConfirming(false);
+    post({ action: "release" });
   }
 
   const tag =
@@ -92,11 +93,22 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
           <a className="pill sm ghost" href={signup.actionUrl ?? ev.url} target="_blank" rel="noreferrer">Open ↗</a>
         )}
         {(signup?.status === "confirmed" || signup?.status === "needs_action") && (
-          <button className="x" title="Remove from my plans" aria-label="Remove from my plans" disabled={busy} onClick={remove}>
+          <button className="x" title="Remove from my plans" aria-label="Remove from my plans" disabled={busy} onClick={() => setConfirming(true)}>
             <TrashIcon />
           </button>
         )}
       </div>
+
+      {confirming && (
+        <ConfirmDialog open title="Remove from your plans?" confirmLabel="Remove" danger onConfirm={remove} onCancel={() => setConfirming(false)}>
+          <p className="confirm-event">{ev.title}</p>
+          <p className="confirm-note">
+            {onPlatform
+              ? <>This doesn&apos;t cancel your RSVP on {PLATFORM[ev.platform]}. Cancel it there so someone else can take the spot.</>
+              : "It also leaves your calendar."}
+          </p>
+        </ConfirmDialog>
+      )}
     </article>
   );
 }
