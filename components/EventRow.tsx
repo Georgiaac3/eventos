@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { categoryLabels, type FeedItem, PLATFORM, type Signup, api, programsLabel, when } from "@/lib/api";
 
 /** One event: date, title, one line of details, one status tag, one action. */
@@ -27,6 +28,14 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
   function rsvp() {
     if (!item.canAutoSignup) window.open(ev.url, "_blank", "noopener");
     post({ action: "signup" });
+  }
+
+  // Removing takes it off your plans (Going tab, calendar, .ics feed), like "Remove from my plans" on the calendar page.
+  const [confirming, setConfirming] = useState(false);
+  const onPlatform = signup?.status === "confirmed" && !signup.simulated; // a real RSVP we can't cancel for you
+  function remove() {
+    setConfirming(false);
+    post({ action: "release" });
   }
 
   const tag =
@@ -83,7 +92,31 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
         {signup?.status === "needs_action" && (
           <a className="pill sm ghost" href={signup.actionUrl ?? ev.url} target="_blank" rel="noreferrer">Open ↗</a>
         )}
+        {(signup?.status === "confirmed" || signup?.status === "needs_action") && (
+          <button className="x" title="Remove from my plans" aria-label="Remove from my plans" disabled={busy} onClick={() => setConfirming(true)}>
+            <TrashIcon />
+          </button>
+        )}
       </div>
+
+      {confirming && (
+        <ConfirmDialog open title="Remove from your plans?" confirmLabel="Remove" danger onConfirm={remove} onCancel={() => setConfirming(false)}>
+          <p className="confirm-event">{ev.title}</p>
+          <p className="confirm-note">
+            {onPlatform
+              ? <>This doesn&apos;t cancel your RSVP on {PLATFORM[ev.platform]}. Cancel it there so someone else can take the spot.</>
+              : "It also leaves your calendar."}
+          </p>
+        </ConfirmDialog>
+      )}
     </article>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+    </svg>
   );
 }
