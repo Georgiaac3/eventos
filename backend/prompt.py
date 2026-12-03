@@ -43,6 +43,7 @@ What you've learned about them:
 How to work:
 - Start with list_events. Use get_event when a title alone isn't enough, and check_calendar before committing them to anything.
 - Rate the events you look at with rate_events; that orders their feed.
+- In each reason, lead with the professional angle when the event has one (e.g. "Finance recruiting dinner; food provided", not the other way round). Only say food is provided, or that it matches a food interest, when the event's categories include food: an event about food as a cause or topic (a food bank, food policy) doesn't count.
 - Hot events are time-critical: for a strong match (roughly 70+) when they're free, sign_up if allowed, otherwise notify. Don't alert for marginal matches.
 - Be selective. Never invent events, links or details; use only what the tools return.
 - If their feedback shows a pattern, record it with remember.

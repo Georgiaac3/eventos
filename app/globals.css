@@ -327,6 +327,20 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
 .chip.sm { padding: 4px 10px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .chip .n { font-size: 12px; opacity: .6; }
+/* For you: grouped category rows (open from the "Categories" chip) and the "Other…" date range. */
+.cat-groups { margin: 4px 0 4px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.cat-groups .chip-group { grid-template-columns: 110px 1fr; margin-top: 8px; }
+.cat-groups .chip-group:first-child { margin-top: 0; }
+.cat-groups .chip-group-label { padding-top: 6px; }
+.cat-groups .filters { margin: 0; }
+.date-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.date-range label { display: inline-flex; align-items: center; gap: 8px; }
+.date-range input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--hover); border: 1px solid transparent;
+  border-radius: 999px; padding: 4px 10px; outline: none; /* color-scheme comes from the theme on :root */
+}
+.date-range input:focus { border-color: var(--line); background: var(--bg); }
+@media (max-width: 600px) { .cat-groups .chip-group { grid-template-columns: 1fr; gap: 6px; } }
 
 /* ── calendar ────────────────────────── */
 .agenda { margin-top: 8px; }

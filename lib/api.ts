@@ -30,19 +30,49 @@ export interface EventItem {
 }
 
 /** Event categories for the feed filter. Keep in sync with CATEGORIES in backend/categorize.py. */
+/** The order is the display order: professional first, then format, then personal. */
 export const CATEGORIES = {
+  career: "Career / Recruiting",
   networking: "Networking",
-  food: "Food provided",
-  party: "Party",
+  finance: "Finance & Investing",
+  consulting: "Consulting & Strategy",
+  tech: "Tech & Startups",
+  health: "Healthcare & Biotech",
   talk: "Talk / Panel",
   workshop: "Workshop",
-  career: "Career / Recruiting",
-  tech: "Tech & Startups",
+  food: "Food provided",
+  party: "Party",
   arts: "Arts & Music",
   sports: "Sports & Fitness",
-  free: "Free",
+  culture: "Cultural & Community",
 } as const;
 export type Category = keyof typeof CATEGORIES;
+
+/** How the For you page groups its category filter chips. Every category is in exactly one group. */
+export const CATEGORY_GROUPS: [string, Category[]][] = [
+  ["Professional", ["career", "networking", "finance", "consulting", "tech", "health", "talk", "workshop"]],
+  ["Community", ["culture", "food", "party", "arts", "sports"]],
+];
+/** Shown before the label on the filter chip. */
+export const CATEGORY_EMOJI: Partial<Record<Category, string>> = { food: "🍕" };
+
+/** "2026-12-03": the calendar day of an instant in a timezone. Sortable, so ranges compare as strings. */
+export function dayKey(d: Date, tz: string): string {
+  return d.toLocaleDateString("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
+/** dayKey plus n days (noon UTC avoids daylight-saving edges). */
+export function addDays(key: string, n: number): string {
+  const d = new Date(`${key}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** An event's category labels in display order (professional first); unknown keys are dropped. */
+export function categoryLabels(cats: readonly string[] | undefined): string[] {
+  const have = new Set(cats ?? []);
+  return (Object.keys(CATEGORIES) as Category[]).filter((c) => have.has(c)).map((c) => CATEGORIES[c]);
+}
 
 export interface FeedItem {
   event: EventItem;

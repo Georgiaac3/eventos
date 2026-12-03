@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EventRow } from "@/components/EventRow";
 import { Markdown } from "@/components/Markdown";
-import { type AgentRun, CATEGORIES, type Category, type FeedItem, PLATFORM, type Platform, ago, api, useAppState } from "@/lib/api";
+import {
+  type AgentRun, CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api,
+  dayKey, useAppState,
+} from "@/lib/api";
 import { isActive, parseQuery, searchFeed } from "@/lib/search";
 function greeting(tz: string) {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz }));
@@ -13,6 +16,8 @@ function greeting(tz: string) {
 }
 
 type Tab = "foryou" | "hot" | "going";
+type DateRange = "any" | "this" | "next" | "other";
+const DATE_CHIPS: [DateRange, string][] = [["any", "Any date"], ["this", "This week"], ["next", "Next week"], ["other", "Other…"]];
 /** Order of the platform filter chips (after "All"). */
 const PLATFORM_ORDER: Platform[] = ["sloan", "harvard", "luma", "partiful", "eventbrite"];
 const FIRST = 5; // most relevant first; "Show more" reveals the rest
@@ -25,6 +30,10 @@ export default function Home() {
   const [shown, setShown] = useState(FIRST);
   const [plat, setPlat] = useState<Platform | "all">("all");
   const [cats, setCats] = useState<Category[]>([]); // empty = all; otherwise events that have ALL selected categories
+  const [showCats, setShowCats] = useState(false); // category rows start collapsed to keep the page calm
+  const [range, setRange] = useState<DateRange>("any");
+  const [from, setFrom] = useState(""); // "Other…" range, as yyyy-mm-dd; empty = open-ended
+  const [to, setTo] = useState("");
   const [q, setQ] = useState("");
   const [search, setSearch] = useState(""); // title search across all tabs (separate from the Ask box)
   const [asking, setAsking] = useState(false);
@@ -53,14 +62,32 @@ export default function Home() {
   const onSearch = (v: string) => { setSearch(v); setShown(FIRST); setPlat("all"); };
   const platforms = PLATFORM_ORDER.filter((p) => inTab.some((r) => r.event.platform === p));
   const byPlat = plat === "all" ? inTab : inTab.filter((r) => r.event.platform === plat);
+  // Date filter, in calendar weeks (Mon–Sun) in the user's timezone: this week = today through Sunday.
+  const today = dayKey(new Date(), tz);
+  const sunday = addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const bounds: Record<DateRange, [string, string]> = {
+    any: ["", ""], this: [today, sunday], next: [addDays(sunday, 1), addDays(sunday, 7)], other: [from, to],
+  };
+  const inRange = (r: FeedItem, k: DateRange) => {
+    const [a, b] = bounds[k];
+    const d = dayKey(new Date(r.event.start), tz);
+    return (!a || d >= a) && (!b || d <= b);
+  };
+  const byDate = byPlat.filter((r) => inRange(r, range));
+  const pickRange = (k: DateRange) => {
+    if (k === "other" && !from && !to) setFrom(addDays(sunday, 8)); // start where "Next week" ends; open-ended
+    setRange(k);
+    setShown(FIRST);
+  };
   const catsOf = (r: FeedItem) => r.event.categories ?? [];
   const hasAll = (r: FeedItem, want: Category[]) => want.every((c) => catsOf(r).includes(c));
   // A chip's count = how many events you'd see with it selected (on top of what's already selected).
-  const catCount = (c: Category) => byPlat.filter((r) => hasAll(r, cats.includes(c) ? cats : [...cats, c])).length;
+  const catCount = (c: Category) => byDate.filter((r) => hasAll(r, cats.includes(c) ? cats : [...cats, c])).length;
   // Chips that would still leave some events when added, plus the selected ones (so they can always be turned off).
   const catChips = (Object.keys(CATEGORIES) as Category[]).filter((c) => cats.includes(c) || catCount(c) > 0);
-  const items = byPlat.filter((r) => hasAll(r, cats));
+  const items = byDate.filter((r) => hasAll(r, cats));
   const toggleCat = (c: Category) => { setCats(cats.includes(c) ? cats.filter((x) => x !== c) : [...cats, c]); setShown(FIRST); };
+  const clearFilters = () => { setCats([]); setRange("any"); setShown(FIRST); };
   const failed = state.lastSync?.results.filter((r) => !r.ok) ?? [];
   const first = state.profile.name.split(" ")[0];
 
@@ -167,17 +194,53 @@ export default function Home() {
         </div>
       )}
 
-      {catChips.length > 0 && (
-        <div className="filters" aria-label="Filter by category">
-          <button className={`chip sm ${cats.length === 0 ? "on" : ""}`} onClick={() => { setCats([]); setShown(FIRST); }}>
-            Any type
-          </button>
-          {catChips.map((c) => (
-            <button key={c} aria-pressed={cats.includes(c)} className={`chip sm ${cats.includes(c) ? "on" : ""}`} onClick={() => toggleCat(c)}>
-              {CATEGORIES[c]}
-              <span className="n">{catCount(c)}</span>
+      {byPlat.length > 0 && (
+        <div className="filters" role="group" aria-label="Filter by date">
+          {DATE_CHIPS.map(([k, label]) => (
+            <button key={k} aria-pressed={range === k} className={`chip sm ${range === k ? "on" : ""}`} onClick={() => pickRange(k)}>
+              {label}
+              {(k !== "other" || range === "other") && <span className="n">{byPlat.filter((r) => inRange(r, k)).length}</span>}
             </button>
           ))}
+        </div>
+      )}
+      {range === "other" && (
+        <div className="date-range">
+          <label>From <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setShown(FIRST); }} /></label>
+          <label>To <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setShown(FIRST); }} /></label>
+          {from && to && to < from && <span className="small warn">“To” is before “From”.</span>}
+        </div>
+      )}
+
+      {(catChips.length > 0 || cats.length > 0) && (
+        <div className="filters">
+          <button className={`chip sm ${cats.length > 0 ? "on" : ""}`} aria-expanded={showCats} aria-controls="cat-groups" onClick={() => setShowCats(!showCats)}>
+            Categories{cats.length > 0 && <span className="n">{cats.length}</span>}
+            <span aria-hidden="true">{showCats ? "▴" : "▾"}</span>
+          </button>
+          {cats.length > 0 && <button className="link small" onClick={() => { setCats([]); setShown(FIRST); }}>Clear</button>}
+        </div>
+      )}
+      {showCats && (
+        <div className="cat-groups" id="cat-groups">
+          {CATEGORY_GROUPS.map(([label, group]) => {
+            const chips = group.filter((c) => catChips.includes(c));
+            if (chips.length === 0) return null;
+            return (
+              <div className="chip-group" key={label} role="group" aria-label={`${label} categories`}>
+                <div className="chip-group-label">{label}</div>
+                <div className="filters">
+                  {chips.map((c) => (
+                    <button key={c} aria-pressed={cats.includes(c)} className={`chip sm ${cats.includes(c) ? "on" : ""}`} onClick={() => toggleCat(c)}>
+                      {CATEGORY_EMOJI[c] && <span aria-hidden="true">{CATEGORY_EMOJI[c]}</span>}
+                      {CATEGORIES[c]}
+                      <span className="n">{catCount(c)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -192,7 +255,7 @@ export default function Home() {
         </>
       ) : (
         <p className="empty">
-          {cats.length > 0 && byPlat.length > 0 ? <>Nothing here matches those categories. <button className="link u" onClick={() => setCats([])}>Show all</button></>
+          {(cats.length > 0 || range !== "any") && byPlat.length > 0 ? <>Nothing here matches those filters. <button className="link u" onClick={clearFilters}>Clear filters</button></>
             : searching ? <>No upcoming events match “{search.trim()}”. <button className="link u" onClick={() => onSearch("")}>Clear search</button></>            : tab === "going" ? "Nothing on your calendar yet."
             : tab === "hot" ? "Nothing is selling out right now."
             : state.feed.length === 0 ? <>No events yet. <Link href="/sources" className="u">Add a source</Link></>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CATEGORIES, type FeedItem, PLATFORM, when } from "@/lib/api";
+import { categoryLabels, type FeedItem, PLATFORM, when } from "@/lib/api";
 
 export type Answer = "yes" | "no" | "unsure";
 
@@ -41,9 +41,7 @@ export function Calibration({ events, tz, busy, onDone }: {
                   {w.time}
                   {ev.location ? ` · ${ev.location}` : ""}
                 </div>
-                {ev.categories && ev.categories.length > 0 && (
-                  <div className="cats">{ev.categories.map((c) => CATEGORIES[c] ?? c).join(" · ")}</div>
-                )}
+                {categoryLabels(ev.categories).length > 0 && <div className="cats">{categoryLabels(ev.categories).join(" · ")}</div>}
                 <div className="chips calib-choices" role="radiogroup" aria-label={`Interested in ${ev.title}?`}>
                   {CHOICES.map(([a, label]) => (
                     <button type="button" key={a} role="radio" aria-checked={answers[ev.id] === a} disabled={busy}

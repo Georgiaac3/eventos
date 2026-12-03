@@ -5,14 +5,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from .categorize import categorize_events
+from .categorize import categorize_events, ordered
 from .connectors import CONNECTORS, LABEL, connector_for
 from .hotness import hotness
 from datetime import datetime, timedelta, timezone
 
 from .ics import default_end, expand, fetch_ics
 from .notify import notify_external
-from .rank import category, conflicts
+from .rank import category, conflicts, event_categories
 from .util import now_iso, ts, uid
 
 
@@ -41,7 +41,8 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
                 prev = state["events"].get(eid)
                 state["events"][eid] = {**raw, "id": eid, "firstSeen": prev["firstSeen"] if prev else seen, "lastSeen": seen}
                 if prev and prev.get("categoriesBy"):  # inferred once per event; keep across syncs
-                    state["events"][eid].update(categories=prev.get("categories", []), categoriesBy=prev["categoriesBy"])
+                    state["events"][eid].update(categories=prev.get("categories", []), categoriesBy=prev["categoriesBy"],
+                                                categoriesV=prev.get("categoriesV"))
                 if raw.get("registered") is not None or raw.get("spotsRemaining") is not None or raw.get("soldOut"):
                     state["snapshots"].setdefault(eid, []).append(
                         {"at": seen, "registered": raw.get("registered"), "spotsRemaining": raw.get("spotsRemaining"), "soldOut": raw.get("soldOut")})
@@ -91,7 +92,9 @@ def ranked(state: dict[str, Any]) -> list[dict[str, Any]]:
         base = s.get("score", 0)
         reason = s.get("reason", "")
         out.append({
-            "event": {**ev, "category": category(ev)},
+            # Until the AI has tagged an event, show the same keyword guesses the reason line uses, so "Matches food" and
+            # the Food provided filter agree.
+            "event": {**ev, "category": category(ev), "categories": ordered(list(event_categories(ev)))},
             "score": round(base * 0.4) if conflict and state["profile"]["avoidConflicts"] else base,
             "reason": reason,
             "byAgent": s.get("source") == "claude",

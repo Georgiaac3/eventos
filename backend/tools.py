@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
+from .categorize import ordered
 from .connectors import LABEL
 from .notify import notify_external
 from .pipeline import make_digest, push_notification, ranked, sign_up
@@ -106,7 +107,7 @@ class ToolRunner:
         return json.dumps({
             "title": e["title"], "start": fmt_local(e["start"], self.tz), "end": fmt_local(e["end"], self.tz) if e.get("end") else None,
             "where": e.get("location"), "host": e.get("host"), "platform": LABEL[e["platform"]], "price": e.get("price"),
-            "requires_approval": e.get("requiresApproval"), "tags": e.get("tags"), "categories": e.get("categories"), "description": e.get("description", "")[:1200],
+            "requires_approval": e.get("requiresApproval"), "tags": e.get("tags"), "categories": ordered(e.get("categories") or []), "description": e.get("description", "")[:1200],
             "going": e.get("registered"), "capacity": e.get("capacity"), "rsvp_history": hist, "url": e.get("url"),
         })
 
