@@ -34,6 +34,7 @@ export default function Home() {
   const [range, setRange] = useState<DateRange>("any");
   const [from, setFrom] = useState(""); // "Other…" range, as yyyy-mm-dd; empty = open-ended
   const [to, setTo] = useState("");
+  const [showOther, setShowOther] = useState(false); // also show events limited to other Sloan programs
   const [q, setQ] = useState("");
   const [search, setSearch] = useState(""); // title search across all tabs (separate from the Ask box)
   const [asking, setAsking] = useState(false);
@@ -50,15 +51,23 @@ export default function Home() {
   const tz = state.profile.timezone;
   const su = state.signups;
   const open = (r: FeedItem) => !su[r.event.id] && !r.event.soldOut;
-  const held = state.feed.filter((r) => su[r.event.id]?.status === "held");
-  const hot = state.feed.filter((r) => open(r) && r.hot.hot);
-  const forYou = state.feed.filter(open);
-  const going = state.feed.filter((r) => su[r.event.id] && !["held", "declined"].includes(su[r.event.id].status));
+  const other = state.otherPrograms ?? [];
+  // "Show events for other programs" mixes them back in, in the same order the server uses (best first, then soonest).
+  const feed = showOther && other.length > 0
+    ? [...state.feed, ...other].sort((a, b) => b.score - a.score || a.event.start.localeCompare(b.event.start))
+    : state.feed;
+  const held = feed.filter((r) => su[r.event.id]?.status === "held");
+  const hot = feed.filter((r) => open(r) && r.hot.hot);
+  const forYou = feed.filter(open);
+  const going = feed.filter((r) => su[r.event.id] && !["held", "declined"].includes(su[r.event.id].status));
   const lists: Record<Tab, FeedItem[]> = { foryou: forYou, hot, going };
   // While searching, results come from the whole feed (every tab), not just the selected one.
   const query = parseQuery(search);
   const searching = isActive(query);
-  const inTab = searching ? searchFeed(state.feed, query) : lists[tab];
+  const inTab = searching ? searchFeed(feed, query) : lists[tab];
+  // How many events of this tab/search are for other programs (for the link's count).
+  const otherHere = (searching ? searchFeed(other, query) : other.filter(tab === "hot" ? (r) => open(r) && r.hot.hot : tab === "foryou" ? open : () => false)).length;
+  const program = state.profile.sloanProgram;
   const onSearch = (v: string) => { setSearch(v); setShown(FIRST); setPlat("all"); };
   const platforms = PLATFORM_ORDER.filter((p) => inTab.some((r) => r.event.platform === p));
   const byPlat = plat === "all" ? inTab : inTab.filter((r) => r.event.platform === plat);
@@ -258,8 +267,21 @@ export default function Home() {
           {(cats.length > 0 || range !== "any") && byPlat.length > 0 ? <>Nothing here matches those filters. <button className="link u" onClick={clearFilters}>Clear filters</button></>
             : searching ? <>No upcoming events match “{search.trim()}”. <button className="link u" onClick={() => onSearch("")}>Clear search</button></>            : tab === "going" ? "Nothing on your calendar yet."
             : tab === "hot" ? "Nothing is selling out right now."
-            : state.feed.length === 0 ? <>No events yet. <Link href="/sources" className="u">Add a source</Link></>
+            : feed.length === 0 ? <>No events yet. <Link href="/sources" className="u">Add a source</Link></>
             : "You've seen everything. Check back soon."}
+        </p>
+      )}
+
+      {tab !== "going" && (showOther || otherHere > 0) && (
+        <p className="other-programs small muted">
+          {showOther
+            ? <button className="link" onClick={() => { setShowOther(false); setShown(FIRST); }}>Hide events for other programs</button>
+            : <>
+                <button className="link" onClick={() => setShowOther(true)}>
+                  Show {otherHere} {otherHere === 1 ? "event" : "events"} for other programs
+                </button>
+                {program && <> · limited to programs other than {program}</>}
+              </>}
         </p>
       )}
     </main>

@@ -70,6 +70,7 @@ def get_state(user: User = Depends(current_user)) -> dict[str, Any]:
         "resume": store.resume_info(user.id),
         "connections": s["connections"],
         "feed": ranked(s),
+        "otherPrograms": ranked(s, other_programs=True),  # limited to other Sloan programs; hidden unless asked for
         "signups": s["signups"],
         "events": {i: s["events"][i] for d in s["digests"] for i in d["eventIds"] if i in s["events"]},
         "notifications": s["notifications"][:30],

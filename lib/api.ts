@@ -82,6 +82,13 @@ export interface FeedItem {
   hot: { hot: boolean; score: number; label: string };
   conflict: boolean;
   canAutoSignup: boolean;
+  /** Sloan programs the event is limited to; empty = open to everyone. */
+  programs?: SloanProgram[];
+}
+
+/** "MBAn only", "MBA & LGO only"; empty when the event is open to everyone. */
+export function programsLabel(programs: readonly string[] | undefined): string {
+  return programs && programs.length > 0 ? `${programs.join(" & ")} only` : "";
 }
 
 export interface Signup {
@@ -164,6 +171,8 @@ export interface AppState {
   resume: Resume | null;
   connections: Connections;
   feed: FeedItem[];
+  /** Events limited to other Sloan programs: left out of the feed, shown on request. */
+  otherPrograms?: FeedItem[];
   signups: Record<string, Signup>;
   events: Record<string, EventItem>;
   notifications: { id: string; at: string; kind: string; title: string; body: string; eventIds: string[]; read: boolean }[];

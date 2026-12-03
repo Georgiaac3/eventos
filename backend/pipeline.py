@@ -5,6 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .audience import eligible, restricted_to
 from .categorize import categorize_events, ordered
 from .connectors import CONNECTORS, LABEL, connector_for
 from .hotness import hotness
@@ -43,6 +44,8 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
                 if prev and prev.get("categoriesBy"):  # inferred once per event; keep across syncs
                     state["events"][eid].update(categories=prev.get("categories", []), categoriesBy=prev["categoriesBy"],
                                                 categoriesV=prev.get("categoriesV"))
+                if prev and "audienceV" in prev:
+                    state["events"][eid].update(audience=prev.get("audience", []), audienceV=prev["audienceV"])
                 if raw.get("registered") is not None or raw.get("spotsRemaining") is not None or raw.get("soldOut"):
                     state["snapshots"].setdefault(eid, []).append(
                         {"at": seen, "registered": raw.get("registered"), "spotsRemaining": raw.get("spotsRemaining"), "soldOut": raw.get("soldOut")})
@@ -78,15 +81,25 @@ def sync_all(state: dict[str, Any]) -> dict[str, Any]:
     return log
 
 
-def ranked(state: dict[str, Any]) -> list[dict[str, Any]]:
-    """Upcoming, non-dismissed events with relevance, hotness and conflicts — best first."""
+def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str, Any]]:
+    """Upcoming, non-dismissed events with relevance, hotness and conflicts — best first.
+
+    Events limited to other Sloan programs (an EMBA-only reception for an MBAn student) are left out everywhere: feed,
+    digests, alerts, the agent. With other_programs=True, returns only those events instead (for the page's
+    "Show events for other programs" link).
+    """
     now, dismissed, out = time.time(), set(state["dismissed"]), []
+    mine = state["profile"].get("sloanProgram") or ""
     off = {pid for pid in CONNECTORS if not state["connections"].get(pid, {}).get("enabled")}
     for ev in state["events"].values():
         if ts(ev["start"]) <= now or ev["id"] in dismissed:
             continue
         if ev["platform"] in off and ev["id"] not in state["signups"]:
             continue  # source turned off: hide its events (kept stored, so turning it back on restores them); keep your sign-ups
+        programs = restricted_to(ev)
+        theirs = not eligible(programs, mine) and ev["id"] not in state["signups"]  # your sign-ups always show
+        if theirs != other_programs:
+            continue
         s = state["scores"].get(ev["id"]) or {}
         conflict = conflicts(ev, state["busy"])
         base = s.get("score", 0)
@@ -101,6 +114,7 @@ def ranked(state: dict[str, Any]) -> list[dict[str, Any]]:
             "hot": hotness(ev, state["snapshots"].get(ev["id"])),
             "conflict": conflict,
             "canAutoSignup": connector_for(ev).can_auto_register(ev),
+            "programs": programs,  # Sloan programs it's limited to; [] = open to everyone
         })
     out.sort(key=lambda r: (-r["score"], ts(r["event"]["start"])))
     return out
