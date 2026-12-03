@@ -1,17 +1,19 @@
 """Feed-based sources. MIT Sloan Groups (CampusGroups) and Harvard calendars publish iCal feeds.
 Sloan's school-wide feed is public, so it works with no setup; pasted club feeds narrow it.
-Browsing needs no login, but RSVPs on both sit behind university SSO, so sign-up is a link."""
+Browsing needs no login, but RSVPs on both sit behind university SSO, so sign-up is a link.
+Sloan's feed has no pictures or RSVP counts; both come from the site's own logged-out endpoints (best effort)."""
 from __future__ import annotations
 
+import base64
 import re
 import time
-from typing import Callable
+from typing import Any, Callable
 
 import httpx
 
 from ..ics import fetch_ics
 from ..util import pmap, strip_html
-from .base import RegisterResult, needs_action
+from .base import UA, RegisterResult, needs_action
 
 
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
@@ -52,12 +54,109 @@ def sloan_pictures() -> dict[str, str]:
     return out
 
 
+SLOAN_API = "https://sloangroups.mit.edu/api/v2/graphql"
+# Trimmed from the "Events" and "Event" queries the Sloan Groups web app runs; both answer logged-out visitors too.
+SLOAN_COUNT_FIELDS = "id attendeeCount registration { isSoldOut hasWaitlist capacityMode slotsRemaining }"
+SLOAN_EVENTS_QUERY = ("query Events($after: String) { events(first: 50, after: $after) { "
+                      "pageInfo { endCursor hasNextPage } edges { node { " + SLOAN_COUNT_FIELDS + " } } } }")
+
+
+def _graphql_id(event_id: str) -> str:
+    """'1937530' → its ID in the Sloan Groups API: base64 of 'mitsloan:Event:1937530'."""
+    return base64.b64encode(f"mitsloan:Event:{event_id}".encode()).decode()
+
+
+def _graphql_event_id(gid: Any) -> str:
+    """'bWl0c2xvYW46RXZlbnQ6MTkzNzUzMA==' (base64 of 'mitsloan:Event:1937530') → '1937530' ("" if it isn't one)."""
+    try:
+        kind, _, num = base64.b64decode(gid).decode().rpartition(":")
+    except (TypeError, ValueError):
+        return ""
+    return num if kind.endswith(":Event") and num.isdigit() else ""
+
+
+def _sloan_event_counts(node: dict[str, Any]) -> dict[str, Any]:
+    """One Sloan Groups event's RSVP numbers, as the fields hotness.py reads (the same ones Luma's connector fills)."""
+    reg = node.get("registration") or {}
+    going = node.get("attendeeCount")
+    spots = reg.get("slotsRemaining") if reg.get("capacityMode") == "LIMITED" else None  # UNLIMITED: no cap
+    capacity = going + spots if going is not None and spots is not None else None
+    sold_out = bool(reg.get("isSoldOut"))
+    return {
+        "registered": going,
+        "spotsRemaining": spots,
+        "capacity": capacity,
+        "soldOut": sold_out,
+        # Sloan Groups has no "almost full" flag of its own (Luma and Eventbrite do): 10% or 3 spots left counts.
+        "nearCapacity": not sold_out and capacity is not None and 0 < spots <= max(3, capacity * 0.1),
+        # hasWaitlist only says the event takes a waitlist; that matters once it's full.
+        "waitlist": sold_out and bool(reg.get("hasWaitlist")),
+    }
+
+
+def _sloan_graphql(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The "data" of one request to the Sloan Groups API; {} if it fails. Fields that failed on their own are None."""
+    try:
+        r = httpx.post(SLOAN_API, json={"query": query, "variables": variables or {}},
+                       headers={"User-Agent": UA}, timeout=15)
+        r.raise_for_status()
+        body = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    data = body.get("data") if isinstance(body, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _add_counts(out: dict[str, dict[str, Any]], node: Any) -> None:
+    if isinstance(node, dict) and (eid := _graphql_event_id(node.get("id"))):
+        out[eid] = _sloan_event_counts(node)
+
+
+def _sloan_listed_counts() -> dict[str, dict[str, Any]]:
+    """RSVP numbers for every event in the site's upcoming-events list (about 115 at a time), 50 a page."""
+    out, after = {}, None
+    for _ in range(10):
+        page = _sloan_graphql(SLOAN_EVENTS_QUERY, {"after": after}).get("events")
+        if not isinstance(page, dict):
+            break
+        for edge in page.get("edges") or []:
+            _add_counts(out, (edge or {}).get("node"))
+        info = page.get("pageInfo") or {}
+        if not info.get("hasNextPage") or not info.get("endCursor"):
+            break
+        after = info["endCursor"]
+    return out
+
+
+def _sloan_looked_up_counts(ids: list[str]) -> dict[str, dict[str, Any]]:
+    """RSVP numbers for these events, one request: an aliased single-event lookup each (e0: event(id: …) { … }).
+    The ids are digits from the feed's links, so they're safe to write into the query."""
+    query = "{ " + " ".join(f'e{n}: event(id: "{_graphql_id(i)}") {{ {SLOAN_COUNT_FIELDS} }}' for n, i in enumerate(ids)) + " }"
+    out: dict[str, dict[str, Any]] = {}
+    for node in _sloan_graphql(query).values():
+        _add_counts(out, node)
+    return out
+
+
+def sloan_counts(ids: list[str]) -> dict[str, dict[str, Any]]:
+    """{Sloan Groups event id: RSVP numbers} for these events, from the GraphQL API behind the Sloan Groups web app,
+    which needs no login (the iCal feed has no counts). The upcoming-events list covers most of them; the ones it
+    leaves out (often months away) are looked up one by one, 20 to a request. Best effort: what fails is left out."""
+    out = _sloan_listed_counts()
+    missing = [i for i in dict.fromkeys(ids) if i and i not in out][:100]
+    for found in pmap(_sloan_looked_up_counts, [missing[i:i + 20] for i in range(0, len(missing), 20)]):
+        out.update(found)
+    return out
+
+
 class IcsSource:
     def __init__(self, id: str, name: str, sso_note: str, default_urls: tuple[str, ...] = (),
-                 pictures: Callable[[], dict[str, str]] | None = None):
-        """pictures: optional {event id (from the event's ?id= link): photo URL}, fetched alongside the feeds."""
+                 pictures: Callable[[], dict[str, str]] | None = None,
+                 counts: Callable[[list[str]], dict[str, dict[str, Any]]] | None = None):
+        """pictures: optional {event id (from the event's ?id= link): photo URL}, fetched alongside the feeds.
+        counts: optional, given the feed's event ids → {event id: RSVP fields for hotness}."""
         self.id, self.name, self.sso_note, self.default_urls = id, name, sso_note, default_urls
-        self.pictures = pictures
+        self.pictures, self.counts = pictures, counts
 
     def can_auto_register(self, ev):
         return False
@@ -95,6 +194,10 @@ class IcsSource:
                     "imageUrl": e.image or pictures.get(_event_id(e.url)) or None,
                     "hostPage": e.contact or None,  # Sloan Groups: the host club's page, where its logo comes from
                 })
+        if self.counts:  # needs the feeds' event ids (to look up what the site's list leaves out), so it runs after them
+            counts = self.counts([_event_id(ev["url"]) for ev in out])
+            for ev in out:
+                ev.update(counts.get(_event_id(ev["url"]), {}))
         return out
 
     def register(self, ev, profile) -> RegisterResult:
@@ -102,6 +205,6 @@ class IcsSource:
 
 
 sloan = IcsSource("sloan", "MIT Sloan Groups", "Sloan Groups RSVPs require MIT Touchstone login — RSVP on CampusGroups.",
-              default_urls=(SLOAN_PUBLIC_FEED,), pictures=sloan_pictures)
+              default_urls=(SLOAN_PUBLIC_FEED,), pictures=sloan_pictures, counts=sloan_counts)
 harvard = IcsSource("harvard", "Harvard", "Register on the event page (some Harvard events need HarvardKey).",
                     default_urls=(HARVARD_PUBLIC_FEED,))
