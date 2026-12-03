@@ -54,6 +54,7 @@ export function EventRow({ item, signup, tz, onChange }: { item: FeedItem; signu
         <a className="title" href={ev.url} target="_blank" rel="noreferrer">{ev.title}</a>
         <div className="meta">
           {w.time}
+          {ev.price ? <> · <span className="price">{ev.price}</span></> : ""}
           {ev.location ? ` · ${ev.location}` : ""}
         </div>
         {categoryLabels(ev.categories).length > 0 && <div className="cats">{categoryLabels(ev.categories).join(" · ")}</div>}

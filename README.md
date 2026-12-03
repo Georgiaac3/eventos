@@ -9,14 +9,20 @@ An agent that finds the events worth your time across **Luma, Eventbrite, MIT Sl
 
 ## Run locally
 
+Works the same on Mac, Linux and Windows (PowerShell). Needs Python 3.12+ and Node 20+.
+
 ```bash
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt "uvicorn[standard]"
+uv venv --python 3.12 .venv && uv pip install -r requirements.txt "uvicorn[standard]"
 npm install
 cp .env.example .env.local     # add ANTHROPIC_API_KEY + ANTHROPIC_BASE_URL (Parley), DATABASE_URL
 createdb eventos               # or point DATABASE_URL at your Supabase project
 npm run db:migrate             # alembic upgrade head
 npm run dev                    # API on :8000, app on http://localhost:3000
 ```
+
+On Windows without `uv`, set up Python with `python -m venv .venv` and then
+`.venv\Scripts\python -m pip install -r requirements.txt "uvicorn[standard]"`, and use `copy` instead of `cp`.
+The npm scripts find the virtualenv's programs in `.venv\Scripts` (Windows) or `.venv/bin` (Mac/Linux) by themselves.
 
 Without the `SUPABASE_*` variables there's no login locally: every request runs as one dev user.
 

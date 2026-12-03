@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from .. import config
-from .base import UA, RegisterResult, needs_action, simulated
+from .base import UA, RegisterResult, needs_action, price_label, simulated
 
 API = "https://api.lu.ma"
 
@@ -38,11 +38,8 @@ def _to_event(entry: dict[str, Any], source: str) -> dict[str, Any] | None:
         location = geo["address"] + (f", {geo['city_state']}" if geo.get("city_state") else "")
     elif e.get("location_type") == "online":
         location = "Online"
-    price = None
-    if t.get("is_free"):
-        price = "Free"
-    elif (t.get("price") or {}).get("cents") is not None:
-        price = f"${t['price']['cents'] / 100:.0f}"
+    lo, hi = (t.get("price") or {}).get("cents"), (t.get("max_price") or {}).get("cents")
+    price = "Free" if t.get("is_free") else price_label(lo / 100, hi / 100 if hi is not None else None) if lo is not None else None
     hosts = ", ".join(h.get("name", "") for h in (entry.get("hosts") or [])[:3] if h.get("name"))
     return {
         "platform": "luma",
