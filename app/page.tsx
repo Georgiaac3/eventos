@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EventCard } from "@/components/EventCard";
-import { Markdown } from "@/components/Markdown";
+import { Markdown, linkedEventIds } from "@/components/Markdown";
 import {
-  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, ASK_MAX, addDays, ago, api, askStream,
+  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, ASK_MAX, type AskTurn, addDays, ago, api, askStream,
   dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
 import { balanceMix } from "@/lib/mix";
@@ -25,6 +25,13 @@ const PLATFORM_ORDER: Platform[] = ["sloan", "harvard", "luma", "partiful", "eve
 const FIRST = 12; // most relevant first (four rows of three boxes); "Show more" reveals the rest
 const PAGE = 12;
 
+/** One question and its answer in the chat. live = asked on this page load (typed out word by word). */
+type Turn = { q: string; a: string; error?: boolean; status?: string; pending?: boolean; live?: boolean };
+/** The chat is kept for this browser tab (it survives a refresh) until "New chat". */
+const CHAT_KEY = "eventos.chat";
+const HISTORY_SENT = 10; // earlier turns sent with each question, so follow-ups have context
+const ANSWER_SENT = 8000; // longest answer sent back as context (the server rejects more)
+
 export default function Home() {
   const router = useRouter();
   const { state, error, refresh } = useAppState();
@@ -40,14 +47,69 @@ export default function Home() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState(""); // title search across all tabs (separate from the Ask box)
   const [asking, setAsking] = useState(false);
-  const [answer, setAnswer] = useState<{ text: string; error?: boolean; status?: string } | null>(null);
-  const typed = useTypewriter(answer && !answer.error ? answer.text : ""); // the answer, revealed word by word
+  const [chat, setChat] = useState<Turn[]>([]);
+  // The chat's event cards: every event an answer recommends is added; the agent removes or replaces them only when the
+  // user asks (update_cards). Rejected events stay out for the rest of the chat.
+  const [cards, setCards] = useState<string[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [nextCards, setNextCards] = useState<string[] | null>(null); // applied once the answer is typed out
+  const last = chat[chat.length - 1];
+  const typed = useTypewriter(last?.live && !last.error ? last.a : ""); // the newest answer, revealed word by word
+  // A follow-up waits until the previous answer is finished: received and typed out in full.
+  const answering = asking || (!!last?.live && !last.error && typed !== last.a);
+  const userId = state?.user.id;
+  const loadedFor = useRef<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [chatOpen, setChatOpen] = useState(true); // the conversation can be folded away; the reply box stays
+  const log = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true); // follow new text to the bottom unless they've scrolled up to read
+  useEffect(() => {
+    const el = log.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [chat, typed, chatOpen]);
+  // The ask box starts one line tall and grows as the text wraps (up to the CSS max-height, then it scrolls).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [q]);
+  // When an answer has just finished, put the cursor back in the reply box (it moved under the answer).
+  const liveAnswer = !!last?.live;
+  useEffect(() => {
+    if (!answering && liveAnswer) box.current?.focus({ preventScroll: true });
+  }, [answering, liveAnswer]);
   const [scanning, setScanning] = useState(false);
   const reviewing = useReviewing(refresh); // the agent's review after a refresh; reload the feed when it's done
 
   useEffect(() => {
     if (state && !state.profile.onboarded) router.replace("/onboarding");
   }, [state, router]);
+
+  // Restore this tab's chat, then keep it saved as it grows (finished turns only).
+  useEffect(() => {
+    if (!userId || loadedFor.current === userId) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`${CHAT_KEY}.${userId}`) ?? "null") as
+        { turns: Turn[]; cards: string[]; rejected?: string[] } | null;
+      if (saved && Array.isArray(saved.turns)) {
+        setChat(saved.turns);
+        setCards(Array.isArray(saved.cards) ? saved.cards : []);
+        setRejected(Array.isArray(saved.rejected) ? saved.rejected : []);
+      }
+    } catch { /* unreadable: start fresh */ }
+    loadedFor.current = userId;
+  }, [userId]);
+  useEffect(() => {
+    if (!userId || loadedFor.current !== userId) return;
+    const turns = chat.filter((t) => !t.pending).map(({ q, a, error }) => ({ q, a, error }));
+    sessionStorage.setItem(`${CHAT_KEY}.${userId}`, JSON.stringify({ turns, cards, rejected }));
+  }, [chat, cards, rejected, userId]);
+  useEffect(() => {
+    if (answering || !nextCards) return;
+    setCards(nextCards);
+    setNextCards(null);
+  }, [answering, nextCards]);
 
   if (error) return <p className="empty">Can&apos;t reach the server right now.<br /><span className="small">{error}</span></p>;
   if (!state || !state.profile.onboarded) return <Loading />;
@@ -60,6 +122,17 @@ export default function Home() {
   const feed = showOther && other.length > 0
     ? [...state.feed, ...other].sort((a, b) => (b.priority ?? b.score) - (a.priority ?? a.score) || a.event.start.localeCompare(b.event.start))
     : state.feed;
+  // Events the Ask answer links to ([title](event:<id>)): every event the page knows, other programs included.
+  const byId = new Map([...state.feed, ...other].map((r) => [r.event.id, r]));
+  const lookup = (id: string) => byId.get(id)?.event;
+  // Cards for events the page no longer has (e.g. marked "Not for me") drop out.
+  const cardItems = cards.map((id) => byId.get(id)).filter((r): r is FeedItem => !!r);
+  function newChat() {
+    setChat([]);
+    setCards([]);
+    setRejected([]);
+    setNextCards(null);
+  }
   const held = feed.filter((r) => su[r.event.id]?.status === "held");
   const hot = feed.filter((r) => open(r) && r.hot.hot);
   const forYou = feed.filter(open);
@@ -106,25 +179,51 @@ export default function Home() {
   const failed = state.lastSync?.results.filter((r) => !r.ok) ?? [];
   const first = state.profile.name.split(" ")[0];
 
-  async function ask(e: React.FormEvent) {
+  async function ask(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!q.trim()) return;
+    const question = q.trim();
+    if (!question || answering) return;
+    // The chat so far goes with the question, so the agent can follow up on it.
+    const history: AskTurn[] = chat.filter((t) => !t.error && !t.pending && t.a).slice(-HISTORY_SENT)
+      .map((t) => ({ q: t.q.slice(0, ASK_MAX), a: t.a.slice(0, ANSWER_SENT) }));
+    const setLast = (patch: Partial<Turn>) => setChat((c) => c.map((t, i) => (i === c.length - 1 ? { ...t, ...patch } : t)));
+    setChat((c) => [...c, { q: question, a: "", status: "Thinking…", pending: true, live: true }]);
+    setChatOpen(true);
+    pinned.current = true;
+    setQ("");
     setAsking(true);
-    setAnswer({ text: "", status: "Thinking…" });
     let text = "";
     try {
       // The answer appears word by word; a status line shows what the agent is doing until the words start.
-      const run = await askStream(q, (ev) => {
+      const run = await askStream(question, history, cards, (ev) => {
         if (ev.type === "text") text += ev.text;
         else if (ev.type === "clear") text = "";
-        if (ev.type === "status") setAnswer({ text, status: ev.text });
-        else if (ev.type !== "done") setAnswer({ text, status: text ? undefined : "Thinking…" });
+        if (ev.type === "status") setLast({ a: text, status: ev.text });
+        else if (ev.type !== "done") setLast({ a: text, status: text ? undefined : "Thinking…" });
       });
-      setAnswer(run.error ? { text: run.error, error: true } : { text: run.summary || text || "Done." });
-      setQ("");
+      const answer = run.summary || text || "Done.";
+      setLast(run.error ? { a: run.error, error: true, pending: false, status: undefined } : { a: answer, pending: false, status: undefined });
+      if (!run.error) {
+        // Removing or replacing cards happens only when the user asked (update_cards); after that, every event this
+        // answer recommends is added, unless it's already a card or was rejected earlier in the chat.
+        const change = run.cards;
+        let next = cards;
+        let out = rejected;
+        if (change?.action === "replace") {
+          out = [...out, ...cards.filter((id) => !change.event_ids.includes(id))];
+          next = change.event_ids;
+        } else if (change?.action === "remove") {
+          out = [...out, ...change.event_ids];
+          next = cards.filter((id) => !change.event_ids.includes(id));
+        }
+        const added = linkedEventIds(answer).filter((id) => !next.includes(id) && !out.includes(id));
+        setRejected([...new Set(out)]);
+        setNextCards([...next, ...added]);
+      }
       refresh();
     } catch (err) {
-      setAnswer({ text: err instanceof Error ? err.message : String(err), error: true });
+      setLast({ a: err instanceof Error ? err.message : String(err), error: true, pending: false, status: undefined });
+      setQ(question); // let them try again without retyping
     } finally {
       setAsking(false);
     }
@@ -142,6 +241,28 @@ export default function Home() {
 
   const TABS: [Tab, string][] = [["foryou", "For you"], ["hot", "Selling fast"], ["going", "Going"]];
 
+  const askBox = state.agentAvailable && (<>
+    <form className="ask" onSubmit={ask}>
+      {/* Enter sends; Shift+Enter starts a new line. */}
+      <textarea ref={box} value={q} onChange={(e) => setQ(e.target.value)} disabled={answering} maxLength={ASK_MAX} aria-describedby="ask-count" rows={1}
+                aria-label="Ask Eventos"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+                }}
+                placeholder={answering ? "Answering…" : chat.length > 0 ? "Reply" : "Ask anything — “something fun Saturday night?”"} />
+      <button className="ask-send" disabled={answering || !q.trim()} aria-label="Send" title="Send (Enter)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4" />
+        </svg>
+      </button>
+    </form>
+    {q.length > 0 && (
+      <div id="ask-count" className={`ask-count small ${q.length >= ASK_MAX ? "warn" : "faint"}`} aria-live="polite">
+        {q.length >= ASK_MAX ? `Limit reached: ${ASK_MAX} characters` : `${q.length} / ${ASK_MAX} characters`}
+      </div>
+    )}
+  </>);
+
   return (
     <main className="fade">
       <h1 className="display greeting">{greeting(tz)}{first ? `, ${first}` : ""}.</h1>
@@ -154,28 +275,47 @@ export default function Home() {
         )}
       </p>
 
-      {state.agentAvailable && (<>
-        <form className="ask" onSubmit={ask}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={asking} maxLength={ASK_MAX} aria-describedby="ask-count"
-                 placeholder="Ask anything — “something fun Saturday night?”" />
-          {q.trim() && <button className="pill sm" disabled={asking}>{asking ? "Thinking…" : "Ask"}</button>}
-        </form>
-        {q.length > 0 && (
-          <div id="ask-count" className={`ask-count small ${q.length >= ASK_MAX ? "warn" : "faint"}`} aria-live="polite">
-            {q.length >= ASK_MAX ? `Limit reached: ${ASK_MAX} characters` : `${q.length} / ${ASK_MAX} characters`}
+      {chat.length === 0 && askBox}
+      {chat.length > 0 && (
+        <section className="chat" aria-label="Chat with Eventos">
+          <div className="chat-head">
+            <button className="chat-toggle small muted" onClick={() => setChatOpen(!chatOpen)} aria-expanded={chatOpen} aria-controls="chat-log">
+              <span className={`chev ${chatOpen ? "open" : ""}`} aria-hidden="true">›</span>
+              Chat · {chat.length} {chat.length === 1 ? "question" : "questions"}{chatOpen ? "" : " (hidden)"}
+            </button>
+            <span className="chat-actions">
+              <button className="link small" onClick={() => setChatOpen(!chatOpen)}>{chatOpen ? "Hide" : "Show"}</button>
+              <button className="link small" onClick={newChat} disabled={answering}>New chat</button>
+            </span>
           </div>
-        )}
-      </>)}
-      {answer && (
-        <div className={`answer ${answer.error ? "err" : ""}`}>
-          {answer.error ? answer.text : (
-            <>
-              {typed && <Markdown text={typed} />}
-              {answer.status && <div className="answer-status" aria-live="polite">{answer.status}</div>}
-            </>
-          )}
-          <button className="x close" aria-label="Close" onClick={() => setAnswer(null)}>×</button>
-        </div>
+          <div className="chat-log" id="chat-log" ref={log} hidden={!chatOpen}
+               onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
+          {chat.map((t, i) => {
+            const shown = t.live && i === chat.length - 1 && !t.error ? typed : t.a;
+            return (
+              <div className="turn" key={i}>
+                <div className="ask-q">{t.q}</div>
+                <div className={`answer ${t.error ? "err" : ""}`}>
+                  {t.error ? t.a : (
+                    <>
+                      {shown && <Markdown text={shown} events={lookup} />}
+                      {t.status && <div className="answer-status" aria-live="polite">{t.status}</div>}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          </div>
+          <div className="chat-ask">{askBox}</div>
+        </section>
+      )}
+      {cardItems.length > 0 && (
+        <section className="answer-events" aria-label="Events from this chat">
+          <div className="cards">
+            {cardItems.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+          </div>
+        </section>
       )}
 
       {held.length > 0 && (
