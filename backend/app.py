@@ -359,7 +359,7 @@ def post_ask(body: AskIn, user: User = Depends(current_user)) -> StreamingRespon
 
 class SignupIn(BaseModel):
     eventId: str
-    action: Literal["signup", "keep", "release"]
+    action: Literal["signup", "keep", "release", "done"]  # done: "I finished my RSVP on the platform"
 
 
 @app.post("/api/signup")
@@ -376,6 +376,13 @@ def post_signup(body: SignupIn, user: User = Depends(current_user)) -> dict[str,
         cur = s["signups"].get(body.eventId)
         if not cur:
             raise HTTPException(400, "No sign-up for this event")
+        if body.action == "done":
+            if cur["status"] != "needs_action":  # answered on another tab, or already removed: leave it as it is
+                return cur
+            cur["status"] = "confirmed"
+            cur["note"] = None
+            cur["at"] = now_iso()
+            return cur
         cur["status"] = "confirmed" if body.action == "keep" else "declined"
         if body.action == "release" and not cur["simulated"]:
             cur["note"] = "Released. Cancel your RSVP on the platform so someone else can take the spot."

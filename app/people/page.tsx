@@ -94,7 +94,7 @@ export default function PeoplePage() {
               return (
                 <PersonRow key={p.id} person={p} note={
                   p.eventCount === 0 ? "No upcoming events"
-                    : <>Going to {p.eventCount} event{p.eventCount === 1 ? "" : "s"}{next && <> · next: {p.next!.title}, {next.dow} {next.month} {next.day}</>}</>
+                    : <>{goingLine(p.eventCount - (p.interestedCount ?? 0), p.interestedCount ?? 0)}{next && <> · next: {p.next!.title}, {next.dow} {next.month} {next.day}</>}</>
                 }>
                   <Link href={`/people/${p.id}`} className="text sm">View →</Link>
                 </PersonRow>
@@ -165,4 +165,12 @@ function Search({ onAct, children }: { onAct: (id: string, action: PersonAction)
       )}
     </div>
   );
+}
+
+/** "Going to 2 events · interested in 1": interested = opened the RSVP page but hasn't confirmed registering. */
+function goingLine(going: number, interested: number): string {
+  const n = (k: number) => `${k} event${k === 1 ? "" : "s"}`;
+  if (!interested) return `Going to ${n(going)}`;
+  if (!going) return `Interested in ${n(interested)}`;
+  return `Going to ${n(going)} · interested in ${interested}`;
 }

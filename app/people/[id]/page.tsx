@@ -43,6 +43,8 @@ export default function ProfilePage() {
   const now = Date.now();
   const soon = events.filter((ev) => new Date(ev.start).getTime() - now < WEEK);
   const later = events.filter((ev) => new Date(ev.start).getTime() - now >= WEEK);
+  const interested = events.filter((ev) => ev.rsvp === "needs_action").length;
+  const rsvpd = events.length - interested;
   const both = p.me ? 0 : events.filter((ev) => isGoing(state.signups[ev.id]?.status)).length;
 
   const card = (ev: EventItem) => {
@@ -52,7 +54,8 @@ export default function ProfilePage() {
     return (
       <EventCard key={ev.id} item={mine ?? asItem(ev)} external={!mine} signup={state.signups[ev.id]} tz={state.profile.timezone}
                  onChange={() => Promise.all([load(), refresh()])} friends={friends}
-                 hidden={state.hiddenFromFollowers.includes(ev.id)} />
+                 hidden={state.hiddenFromFollowers.includes(ev.id)}
+                 theirRsvp={{ who: p.me ? "You're" : `${first} is`, pending: ev.rsvp === "needs_action" }} />
     );
   };
 
@@ -67,7 +70,8 @@ export default function ProfilePage() {
             {p.program && <span>{p.program}</span>}
             <span><strong>{p.followers}</strong> follower{p.followers === 1 ? "" : "s"}</span>
             <span><strong>{p.followingCount}</strong> following</span>
-            {p.events && <span><strong>{events.length}</strong> upcoming event{events.length === 1 ? "" : "s"}</span>}
+            {p.events && <span><strong>{rsvpd}</strong> going</span>}
+            {p.events && interested > 0 && <span title="Opened the RSVP page but haven't confirmed registering yet"><strong>{interested}</strong> interested</span>}
             {p.followsMe === "accepted" && <span className="tag">Follows you</span>}
           </div>
         </div>

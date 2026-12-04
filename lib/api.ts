@@ -28,6 +28,8 @@ export interface EventItem {
   category?: "professional" | "personal";
   categories?: Category[];
   soldOut?: boolean;
+  /** On someone's profile only: "confirmed" (they RSVP'd) or "needs_action" (interested, RSVP not finished yet). */
+  rsvp?: "confirmed" | "needs_action";
 }
 
 /** Event categories for the feed filter. Keep in sync with CATEGORIES in backend/categorize.py. */
@@ -230,11 +232,13 @@ export interface Person {
 export interface Friend {
   id: string;
   name: string;
+  /** Interested, but hasn't finished the RSVP on the event's platform yet. */
+  rsvpPending?: boolean;
 }
 
 export interface People {
   requests: Person[];
-  following: (Person & { eventCount: number; next: { id: string; title: string; start: string } | null })[];
+  following: (Person & { eventCount: number; interestedCount?: number; next: { id: string; title: string; start: string } | null })[];
   followers: Person[];
   /** People you might want to follow, best first, with why ("Followed by Bea", "Also in MBA"…). */
   suggested: (Person & { why: string })[];
@@ -369,6 +373,9 @@ export async function askStream(message: string, history: AskTurn[], cards: stri
 }
 
 /** Fetches /api/state; `refresh()` re-fetches after a mutation. */
+/** Fired after a sign-up changes outside a page (the "Did you RSVP?" popup), so pages reload their state. */
+export const SIGNUPS_CHANGED = "eventos:signups";
+
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -382,6 +389,8 @@ export function useAppState() {
   }, []);
   useEffect(() => {
     refresh();
+    window.addEventListener(SIGNUPS_CHANGED, refresh);
+    return () => window.removeEventListener(SIGNUPS_CHANGED, refresh);
   }, [refresh]);
   return { state, error, refresh };
 }

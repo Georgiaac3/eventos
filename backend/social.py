@@ -75,14 +75,15 @@ def _going(c: Any, user_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
         return {}
     hidden = select(hidden_attendance.c.event_id).where(hidden_attendance.c.user_id == signups.c.user_id).scalar_subquery()
     rows = c.execute(
-        select(signups.c.user_id, events.c.data)
+        select(signups.c.user_id, signups.c.status, events.c.data)
         .join(events, and_(events.c.user_id == signups.c.user_id, events.c.id == signups.c.event_id))
         .where(signups.c.user_id.in_(user_ids), signups.c.status.in_(SHARED_STATUSES),
                events.c.starts_at > func.now(), signups.c.event_id.not_in(hidden))
         .order_by(events.c.starts_at)).mappings()
     out: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
-        out.setdefault(r["user_id"], []).append(r["data"])
+        # rsvp: "confirmed" (registered) or "needs_action" (interested, hasn't finished the RSVP on the platform yet).
+        out.setdefault(r["user_id"], []).append({**r["data"], "rsvp": r["status"]})
     return out
 
 
@@ -169,7 +170,7 @@ def _suggested(c: Any, me: str, mine: list[Any]) -> list[dict[str, Any]]:
 
 def _summary(evs: list[dict[str, Any]]) -> dict[str, Any]:
     nxt = evs[0] if evs else None
-    return {"eventCount": len(evs), "next": {"id": nxt["id"], "title": nxt["title"], "start": nxt["start"]} if nxt else None}
+    return {"eventCount": len(evs), "interestedCount": sum(e.get("rsvp") == "needs_action" for e in evs), "next": {"id": nxt["id"], "title": nxt["title"], "start": nxt["start"]} if nxt else None}
 
 
 def _counts(c: Any, user_id: str) -> tuple[int, int]:
@@ -226,7 +227,8 @@ def _for_state(me: str) -> dict[str, Any]:
     for user_id, evs in going.items():
         for ev in evs:
             if names.get(user_id):
-                friends.setdefault(ev["id"], []).append({"id": user_id, "name": names[user_id]})
+                friends.setdefault(ev["id"], []).append({"id": user_id, "name": names[user_id],
+                                                         "rsvpPending": ev["rsvp"] == "needs_action"})
     return {"friendsGoing": {k: sorted(v, key=lambda f: f["name"].lower()) for k, v in friends.items()},
             "followRequests": requests, "hiddenFromFollowers": hidden}
 
