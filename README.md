@@ -1,6 +1,6 @@
 # Eventos
 
-An agent that finds the events worth your time across **Luma, Eventbrite, MIT Sloan Groups, Harvard and Partiful**, checks your calendar, signs you up before things sell out, and sends a short digest twice a week.
+An agent that finds the events worth your time across **Luma, Eventbrite, MIT Sloan Groups, Harvard and Partiful**, checks your calendar, tells you before things sell out (you RSVP on the event's page; it never signs you up), and sends a short digest twice a week.
 
 - **Backend:** Python (FastAPI) in `backend/`, served at `/api/*`
 - **Frontend:** Next.js in `app/`
@@ -86,10 +86,10 @@ Code syncs the platforms and computes hotness. Claude decides what to do, using 
 | `list_events`, `get_event` | Browse events with hotness, conflicts, sign-up status | — |
 | `check_calendar` | Busy blocks from Google / Apple / Canvas iCal feeds | — |
 | `rate_events` | 0–100 rating + one-line reason (orders your feed) | — |
-| `sign_up` | Register, or return the link when a platform can't be automated | Scans: hot events only, auto-sign-up on, no conflicts, ≤3 per run |
+| `sign_up` | Save an event the user asked for and return its RSVP link (never registers) | "Ask" only, when the user asks |
 | `notify` | Immediate alert (in-app, email, webhook) | No repeats per event, ≤3 per run |
 | `send_digest` | The Mon/Thu digest | Digest runs only, ≤ your digest size, never repeats |
-| `remember` | Notes on your preferences, learned from what you keep, release and dismiss | Shown under Activity |
+| `remember` | Notes on your preferences, learned from what you RSVP to, drop and dismiss | Shown under Activity |
 | `web_search` | Google results (via SerpApi) for what your events can't answer: clubs, groups, recurring meetups | "Ask" only, and only with `SERPAPI_API_KEY` set |
 
 It runs on every scan, every digest, and whenever you use **Ask your agent**. Without an API key (or if a run fails) simple rules take over.
@@ -114,9 +114,9 @@ The loop calls the Messages API directly (not the SDK's beta tool runner) so it 
 
 ### Platform support
 
-| Platform | Discovery | Hotness data | Auto sign-up |
+| Platform | Discovery | Hotness data | RSVP |
 |---|---|---|---|
-| Luma | Greater Boston city page + calendars (unofficial public API) | Live RSVPs, spots left, waitlist | Free, no-approval events (`SIGNUP_MODE=live`) |
+| Luma | Greater Boston city page + calendars (unofficial public API) | Live RSVPs, spots left, waitlist | Link (RSVP on Luma) |
 | Eventbrite | Public Boston, Cambridge and Somerville pages + searches for your interests (no account); organizers via private token | "Going fast" / "Few tickets" signals; sold out with token | Link (no attendee API) |
 | Sloan Groups | Public school-wide iCal feed (no login; club feeds optional) | Going count, spots left, sold out (the site's GraphQL API, no login) | Link (Touchstone SSO) |
 | Harvard | Harvard Gazette university-wide calendar (public); any .ics feed | — | Link |
@@ -155,7 +155,7 @@ Relevance checks need the labeler's `profile.local.json` (kept out of git).
 
 1. Import the repo. Vercel builds Next.js and the Python function `api/index.py` (routing in `vercel.json`).
 2. Set `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `CRON_SECRET`, the Supabase variables from `.env.example`
-   (`DATABASE_URL` = transaction pooler, port 6543), and optionally `SIGNUP_MODE`, `RESEND_API_KEY`, `NOTIFY_WEBHOOK_URL`.
+   (`DATABASE_URL` = transaction pooler, port 6543), and optionally `RESEND_API_KEY`, `NOTIFY_WEBHOOK_URL`.
    With `VERCEL` set, login is always required.
 3. Run `npm run db:migrate` against the production database (from your machine, with `MIGRATIONS_DATABASE_URL`).
 4. Crons: scan daily 13:00 UTC, digest Mon/Thu 14:00 UTC, for every onboarded user one after another. Hobby allows

@@ -6,6 +6,7 @@ import queue
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated, Any, Callable, Literal
 from urllib.parse import unquote
@@ -21,7 +22,7 @@ from .auth import User, current_user
 from .agent import run_agent, run_scan
 from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all, tag_events
 from .connectors import LABEL
-from .ics import build_ics
+from .ics import build_ics, check_calendar
 from .calibrate import USER_BOOST, pick_uncertain
 from .rank import profile_hash, score_events
 from .util import now_iso, ts
@@ -63,7 +64,7 @@ def _digest(s: dict[str, Any]) -> dict[str, Any]:
     return {"mode": "rules", "digest": digest_by_rules(s)}
 
 
-PLAN_STATUSES = {"confirmed": "Going", "held": "Spot saved for you", "needs_action": "RSVP pending"}
+PLAN_STATUSES = {"confirmed": "Going", "needs_action": "RSVP pending"}
 
 
 def _plans(s: dict[str, Any]) -> list[dict[str, Any]]:
@@ -112,7 +113,6 @@ def get_state(user: User = Depends(current_user)) -> dict[str, Any]:
         "myCalendar": s.get("myCalendar", [])[:1500],
         "plans": _slim_rows(_plans(s)),
         "agentAvailable": config.agent_available(),
-        "signupMode": config.SIGNUP_MODE,
     }
 
 
@@ -128,7 +128,6 @@ class ProfileIn(BaseModel):
     about: str | None = None
     professionalMix: int | None = None
     digestMax: int | None = None
-    autoSignupHot: bool | None = None
     hotThreshold: int | None = None
     avoidConflicts: bool | None = None
 
@@ -215,8 +214,29 @@ def delete_resume(user: User = Depends(current_user)) -> dict[str, bool]:
     return {"ok": True}
 
 
+def _check_calendar_links(body: dict[str, dict[str, Any]], saved: dict[str, Any]) -> None:
+    """Every newly added calendar link (your calendar, club calendars) must be a working iCalendar feed: a random
+    link is refused with the reason, before anything is saved. Links already saved aren't fetched again."""
+    new: list[str] = []
+    for key, val in body.items():
+        urls = val.get("icsUrls") if isinstance(val, dict) else None
+        if not isinstance(urls, list) or key not in saved:
+            continue
+        before = set(saved[key].get("icsUrls") or [])
+        new += [u.strip() for u in urls if isinstance(u, str) and u.strip() and u.strip() not in before]
+    new = list(dict.fromkeys(new))
+    if not new:
+        return
+    with ThreadPoolExecutor(max_workers=min(8, len(new))) as pool:
+        for url, why in zip(new, pool.map(check_calendar, new)):
+            if why:
+                short = url if len(url) <= 60 else url[:57] + "…"
+                raise HTTPException(400, f"{why} ({short})" if len(new) > 1 else why)
+
+
 @app.post("/api/connections")
 def post_connections(body: dict[str, dict[str, Any]], user: User = Depends(current_user)) -> dict[str, bool]:
+    _check_calendar_links(body, store.load(user.id, read_only=True)["connections"])
     with store.transaction(user.id) as s:
         for key, val in body.items():
             if key in s["connections"]:
@@ -359,7 +379,9 @@ def post_ask(body: AskIn, user: User = Depends(current_user)) -> StreamingRespon
 
 class SignupIn(BaseModel):
     eventId: str
-    action: Literal["signup", "keep", "release", "done"]  # done: "I finished my RSVP on the platform"
+    # signup: you're RSVPing on the event's page (we never register you). done: you finished that RSVP. release: drop it.
+    # book: an old agent "held" spot (from before sign-ups were removed) that you'll RSVP to yourself.
+    action: Literal["signup", "release", "done", "book"]
 
 
 @app.post("/api/signup")
@@ -368,14 +390,22 @@ def post_signup(body: SignupIn, user: User = Depends(current_user)) -> dict[str,
         ev = s["events"].get(body.eventId)
         if not ev:
             raise HTTPException(404, "Unknown event")
-        if body.action == "signup":
-            r = sign_up(s, body.eventId, "user")
-            push_notification(s, "signup", f"Finish signing up: {ev['title']}" if r["status"] == "needs_action" else f"You're going: {ev['title']}",
-                              r["note"] or "", [body.eventId])
-            return r
         cur = s["signups"].get(body.eventId)
+        if body.action == "signup":
+            if cur and cur["status"] == "confirmed":  # already answered "Yes, I RSVP'd" (the popup can beat this request)
+                return cur
+            r = sign_up(s, body.eventId, "user")
+            push_notification(s, "signup", f"Finish your RSVP: {ev['title']}", r["note"] or "", [body.eventId])
+            return r
         if not cur:
             raise HTTPException(400, "No sign-up for this event")
+        if body.action == "book":
+            # An old agent hold (nothing was booked): you RSVP on the event's page, then we ask whether you did.
+            if cur["status"] != "held":
+                return cur
+            cur.update(status="needs_action", simulated=False, note="Book your spot on the event's page.",
+                       actionUrl=ev.get("url"), at=now_iso())
+            return cur
         if body.action == "done":
             if cur["status"] != "needs_action":  # answered on another tab, or already removed: leave it as it is
                 return cur
@@ -383,8 +413,9 @@ def post_signup(body: SignupIn, user: User = Depends(current_user)) -> dict[str,
             cur["note"] = None
             cur["at"] = now_iso()
             return cur
-        cur["status"] = "confirmed" if body.action == "keep" else "declined"
-        if body.action == "release" and not cur["simulated"]:
+        rsvpd = cur["status"] == "confirmed" and not cur.get("simulated")  # you told us you RSVP'd on the platform
+        cur["status"] = "declined"
+        if rsvpd:
             cur["note"] = "Released. Cancel your RSVP on the platform so someone else can take the spot."
         cur["at"] = now_iso()
         return cur

@@ -139,7 +139,7 @@ const isGoing = (status: string | undefined) => status === "confirmed" || status
 
 /** A friend's event that isn't in your own feed, shaped like a feed item for the card. */
 function asItem(ev: EventItem): FeedItem {
-  return { event: ev, score: 0, reason: "", byAgent: false, hot: { hot: false, score: 0, label: "" }, conflict: false, canAutoSignup: false };
+  return { event: ev, score: 0, reason: "", byAgent: false, hot: { hot: false, score: 0, label: "" }, conflict: false };
 }
 
 function FollowButton({ p, act }: { p: PersonProfile; act: (a: PersonAction) => Promise<void> }) {

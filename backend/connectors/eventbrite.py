@@ -110,9 +110,6 @@ class Eventbrite:
     id = "eventbrite"
     name = "Eventbrite"
 
-    def can_auto_register(self, ev):
-        return False  # no attendee-side registration API
-
     def fetch_events(self, state):
         cfg = state["connections"]["eventbrite"]
         interests = [_slug(i) for i in state["profile"].get("interests", []) if _slug(i)][:4]

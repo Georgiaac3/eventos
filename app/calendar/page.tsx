@@ -14,6 +14,7 @@ export default function Calendar() {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false); // linked calendars are shown as "Calendar linked" until Edit is clicked
   const [err, setErr] = useState<string | null>(null);
+  const [avoid, setAvoid] = useState<boolean | null>(null); // the checkbox, ahead of the saved setting while it saves
 
   useEffect(() => setOrigin(window.location.origin), []);
   useEffect(() => {
@@ -68,6 +69,20 @@ export default function Calendar() {
     }
   }
 
+  // "Skip anything that clashes": clashing events get a negative score and leave the feed (see ranked() in pipeline.py).
+  async function setAvoidConflicts(on: boolean) {
+    setAvoid(on);
+    setErr(null);
+    try {
+      await api("profile", { avoidConflicts: on });
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAvoid(null);
+    }
+  }
+
   async function remove(eventId: string) {
     await api("signup", { eventId, action: "release" });
     refresh();
@@ -113,7 +128,7 @@ export default function Calendar() {
         <div className="source-head">
           <div className="grow">
             <h3>Your calendar</h3>
-            <p className="small muted">Your events appear on the calendar above, and I never sign you up for something that clashes.</p>
+            <p className="small muted">Your events appear on the calendar above, so you can see what clashes.</p>
           </div>
           {connected && calSync && (
             <span className={`status ${calSync.ok ? "" : "warn"}`} title={calSync.error ?? ""}>
@@ -136,6 +151,7 @@ export default function Calendar() {
               <ul>
                 <li><b>Google:</b> calendar.google.com → Settings → your calendar → <i>Integrate calendar</i> → <i>Secret address in iCal format</i></li>
                 <li><b>Apple (iCloud):</b> Calendar → right-click the calendar → <i>Share Calendar</i> → Public, copy the link</li>
+                <li><b>Outlook:</b> outlook.com → Settings → Calendar → <i>Shared calendars</i> → <i>Publish a calendar</i> → choose <i>Can view all details</i> → copy the <i>ICS</i> link (not the HTML one)</li>
                 <li><b>Canvas:</b> Calendar → <i>Calendar Feed</i></li>
               </ul>
             </details>
@@ -158,6 +174,17 @@ export default function Calendar() {
             <button className="pill sm ghost" onClick={() => { setLinks(saved.join("\n")); setEditing(true); }}>Edit</button>
           </div>
         )}
+        {connected && (
+          <label className="check" style={{ marginTop: 8, paddingBottom: 0 }}>
+            <input type="checkbox" checked={avoid ?? state.profile.avoidConflicts} disabled={avoid !== null}
+                   onChange={(e) => setAvoidConflicts(e.target.checked)} />
+            <span>
+              Skip anything that clashes with my calendar
+              <br /><span className="small muted">Events at the same time as something on your calendar won&apos;t be suggested. Ones you&apos;ve signed up for stay.</span>
+            </span>
+          </label>
+        )}
+        {connected && !showBox && err && <p className="err small">{err}</p>}
       </div>
     </main>
   );

@@ -48,7 +48,8 @@ def price_from_text(text: str | None) -> str | None:
 
 @dataclass
 class RegisterResult:
-    status: str  # "registered" | "needs_action"
+    """How to RSVP. Eventos never registers anyone itself: the user RSVPs on the event's page."""
+    status: str  # always "needs_action"
     simulated: bool
     note: str
     action_url: str | None = None
@@ -58,7 +59,6 @@ class Connector(Protocol):
     id: str
     name: str
 
-    def can_auto_register(self, ev: dict[str, Any]) -> bool: ...
     def fetch_events(self, state: dict[str, Any]) -> list[dict[str, Any]]: ...
     def register(self, ev: dict[str, Any], profile: dict[str, Any]) -> RegisterResult: ...
 
@@ -66,10 +66,3 @@ class Connector(Protocol):
 def needs_action(ev: dict[str, Any], why: str) -> RegisterResult:
     return RegisterResult("needs_action", False, why, ev.get("url"))
 
-
-def simulated(ev: dict[str, Any]) -> RegisterResult:
-    return RegisterResult(
-        "registered", True,
-        "Dry-run: recorded without contacting the platform (set SIGNUP_MODE=live to register for real).",
-        ev.get("url"),
-    )

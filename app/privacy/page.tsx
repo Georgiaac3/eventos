@@ -14,7 +14,7 @@ export default function Privacy() {
       <h2>What Eventos is</h2>
       <p>
         Eventos is an agent that finds events worth your time (from sources such as Luma, Partiful, Eventbrite and
-        calendar feeds you add), ranks them for you, and can sign you up before they fill.
+        calendar feeds you add), ranks them for you, and tells you before they fill.
       </p>
 
       <h2>What we collect</h2>

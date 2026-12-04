@@ -24,7 +24,7 @@ export function EventCard({ item, signup, tz, onChange, friends, hidden, externa
   const [noLogo, setNoLogo] = useState(!ev.logoUrl);
   const [confirming, setConfirming] = useState(false);
 
-  async function post(body: Record<string, unknown>, path = "signup") {
+  async function post(body: Record<string, unknown>, path = "signup"): Promise<void> {
     setBusy(true);
     setErr(null);
     try {
@@ -37,14 +37,17 @@ export function EventCard({ item, signup, tz, onChange, friends, hidden, externa
     }
   }
 
-  // Platforms we can't register on automatically: open the RSVP page right away, remember it, and ask when you come
-  // back whether you finished (we can't see it). Until then followers see you as interested, not going.
+  // Eventos never registers you: open the RSVP page, remember it, and ask when you come back whether you finished
+  // (we can't see it). Until then followers see you as interested, not going.
   function rsvp() {
-    if (!item.canAutoSignup) {
-      window.open(ev.url, "_blank", "noopener");
-      askAboutRsvp(ev.id, ev.title);
-    }
-    post({ action: "signup" });
+    window.open(ev.url, "_blank", "noopener");
+    askAboutRsvp(ev.id, ev.title, post({ action: "signup" }));
+  }
+  // An old "held" spot from when the agent could sign up: nothing was booked, so it's a suggestion you RSVP to yourself.
+  const suggested = signup?.status === "held";
+  function book() {
+    window.open(ev.url, "_blank", "noopener");
+    askAboutRsvp(ev.id, ev.title, post({ action: "book" }));
   }
   function openRsvp() {
     askAboutRsvp(ev.id, ev.title);
@@ -57,8 +60,8 @@ export function EventCard({ item, signup, tz, onChange, friends, hidden, externa
   }
 
   const tag =
-    signup?.status === "confirmed" ? <span className="tag good">Going{signup.simulated ? " · dry-run" : ""}</span>
-    : signup?.status === "held" ? <span className="tag hot">Spot saved</span>
+    signup?.status === "confirmed" ? <span className="tag good">Going</span>
+    : suggested ? <span className="tag hot">{hot.label || "Selling fast"}</span>
     : signup?.status === "needs_action" ? <span className="tag">Interested · not RSVP&apos;d</span>
     : ev.soldOut ? <span className="tag">Sold out</span>
     : hot.hot ? <span className="tag hot">{hot.label || "Selling fast"}</span>
@@ -131,13 +134,13 @@ export function EventCard({ item, signup, tz, onChange, friends, hidden, externa
             )}
             {!signup && !ev.soldOut && !external && (
               <button className="pill sm" disabled={busy} onClick={rsvp}>
-                {busy ? "…" : item.canAutoSignup ? "Sign up" : "RSVP ↗"}
+                {busy ? "…" : "RSVP ↗"}
               </button>
             )}
-            {signup?.status === "held" && (
+            {suggested && (
               <>
-                <button className="text sm" disabled={busy} onClick={() => post({ action: "release" })}>Release</button>
-                <button className="pill sm" disabled={busy} onClick={() => post({ action: "keep" })}>Keep</button>
+                <button className="text sm" disabled={busy} onClick={() => post({ action: "release" })}>Not for me</button>
+                <button className="pill sm" disabled={busy} onClick={book}>RSVP ↗</button>
               </>
             )}
             {signup?.status === "needs_action" && (

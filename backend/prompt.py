@@ -9,7 +9,7 @@ from .util import fmt_local, now_iso
 
 TASKS = {
     "digest": "Digest time. First handle hot events as in a scan, then rate unseen events and send_digest with the best non-hot ones.",
-    "scan": "Scheduled scan. Look at hot and new events, rate what's relevant, and act on hot strong matches. Don't send a digest.",
+    "scan": "Scheduled scan. Look at hot and new events, rate what's relevant, and alert them to hot strong matches. Don't send a digest.",
 }
 
 
@@ -17,9 +17,8 @@ def feedback(s: dict[str, Any]) -> str:
     t = lambda i: s["events"].get(i, {}).get("title", i)  # noqa: E731
     su = list(s["signups"].values())
     parts = [
-        ("Spots you grabbed that they KEPT", [t(x["eventId"]) for x in su if x["by"] == "agent" and x["status"] == "confirmed"]),
-        ("Spots they RELEASED", [t(x["eventId"]) for x in su if x["status"] == "declined"]),
-        ("Events they signed up for themselves", [t(x["eventId"]) for x in su if x["by"] == "user" and x["status"] != "declined"]),
+        ("Events they're going to or want to go to", [t(x["eventId"]) for x in su if x["status"] in ("confirmed", "needs_action")]),
+        ("Events they dropped", [t(x["eventId"]) for x in su if x["status"] == "declined"]),
         ("Said they're interested (when signing up)", [t(i) for i, x in s["scores"].items() if x.get("source") == "user"]),
         ("Marked not interested", [t(i) for i in s["dismissed"][-15:]]),
     ]
@@ -54,8 +53,7 @@ def system_prompt(s: dict[str, Any], one_call: bool = False, ask: bool = False) 
     how = HOW_ONE_CALL if one_call else HOW_ASK + "\n" + HOW_SCOPE if ask else HOW_TOOLS
     if ask and config.SERPAPI_API_KEY:  # tools_for() offers web_search on "Ask" only, with a key
         how += "\n" + HOW_WEB
-    verbs = (("add it to sign_ups", "add an alert", "remember", "summary") if one_call
-             else ("sign_up", "notify", "remember", ""))
+    verbs = (("add an alert", "remember", "summary") if one_call else ("notify", "remember", ""))
     notes = "\n".join(f"- {n}" for n in s["agentNotes"]) or "- (nothing yet)"
     bg = prompt_block(p.get("resumeProfile"))
     background = f"\n- Background (read from their resume; use it to judge professional fit: their field, roles they want, companies and speakers relevant to them):\n{bg}" if bg else ""
@@ -65,7 +63,7 @@ About them:
 - Interests: {', '.join(p['interests']) or '(none given)'}
 - Goals: {p['about'] or '(none given)'}
 - Wants about {p['professionalMix']}% professional / {100 - p['professionalMix']}% personal events.{background}
-- Auto-sign-up for hot events: {'ON: you may grab a spot when a clearly relevant event is selling out; they confirm later' if p['autoSignupHot'] else 'OFF: never sign up on your own during scans; alert instead'}.
+- Eventos never signs them up or RSVPs for them: they RSVP on each event's page themselves. Never say you signed them up, registered them, or booked or grabbed a spot.
 - Avoid calendar conflicts: {'yes' if p['avoidConflicts'] else 'no'}. Digest size: at most {p['digestMax']} events.
 
 What you've learned about them:
@@ -74,10 +72,10 @@ What you've learned about them:
 How to work:
 {how}
 - In each reason, lead with the professional angle when the event has one (e.g. "Finance recruiting dinner; food provided", not the other way round). Only say food is provided, or that it matches a food interest, when the event's categories include food: an event about food as a cause or topic (a food bank, food policy) doesn't count.
-- Hot events are time-critical: for a strong match (roughly 70+) when they're free, {verbs[0]} if allowed, otherwise {verbs[1]}. Don't alert for marginal matches.
+- Hot events are time-critical: for a strong match (roughly 70+) when they're free, {verbs[0]} telling them to RSVP before it's gone. Don't alert for marginal matches.
 - Be selective. Never invent events, links or details; use only what {'the event list gives you' if one_call else 'the tools return'}.
-- If their feedback shows a pattern, record it with {verbs[2]}.
-- Finish with 1-3 plain sentences on what you did and why{' (' + verbs[3] + ')' if verbs[3] else ''}."""
+- If their feedback shows a pattern, record it with {verbs[1]}.
+- Finish with 1-3 plain sentences on what you did and why{' (' + verbs[2] + ')' if verbs[2] else ''}."""
 
 
 def user_message(state: dict[str, Any], trigger: str, request: str | None = None, follow_up: bool = False,
@@ -93,8 +91,9 @@ def user_message(state: dict[str, Any], trigger: str, request: str | None = None
         shown = ("Event cards shown under the chat now, in order (card 1 is first):\n"
                  + "\n".join(f"{n}. id={i} \"{title(i)}\"" for n, i in enumerate(cards, 1)) + "\n") if cards \
             else ("No event cards are shown yet.\n" if follow_up else "")
-        task = (f'{earlier}{shown}The user asks: "{request}"\nHelp them with your tools. If they ask you to sign them up, do it (scan restrictions '
-                "don't apply to direct requests), but first check their calendar (if one is connected) and mention conflicts. "
+        task = (f'{earlier}{shown}The user asks: "{request}"\nHelp them with your tools. If they ask you to sign them up or RSVP, call sign_up: it saves '
+                "the event and gives its RSVP link, and they RSVP there themselves (you can't register them). First check their "
+                "calendar (if one is connected) and mention conflicts. "
                 "Answer them directly at the end.")
     else:
         task = TASKS[trigger]

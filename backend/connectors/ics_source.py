@@ -158,9 +158,6 @@ class IcsSource:
         self.id, self.name, self.sso_note, self.default_urls = id, name, sso_note, default_urls
         self.pictures, self.counts = pictures, counts
 
-    def can_auto_register(self, ev):
-        return False
-
     def fetch_events(self, state):
         out, seen, titles = [], set(), set()
         urls = [u for u in state["connections"][self.id].get("icsUrls", []) if u] or list(self.default_urls)

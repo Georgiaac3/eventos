@@ -145,22 +145,7 @@ export default function Onboarding() {
         </div>
 
         <div className="field">
-          <p className="q">Can I sign you up?</p>
-          <label className="check">
-            <input type="checkbox" checked={p.autoSignupHot} onChange={(e) => set("autoSignupHot", e.target.checked)} />
-            <span>
-              Grab a spot when something I&apos;m sure you&apos;d like is selling out. I&apos;ll ask you afterwards.
-              <br /><span className="small muted">Only where the platform allows it (free Luma events). Otherwise I send the link.</span>
-            </span>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={p.avoidConflicts} onChange={(e) => set("avoidConflicts", e.target.checked)} />
-            <span>Skip anything that clashes with my calendar</span>
-          </label>
-        </div>
-
-        <div className="field">
-          <p className="q">Who should I register as?</p>
+          <p className="q">What should I call you?</p>
           <div className="two">
             <input className="input" placeholder="Full name" value={p.name} onChange={(e) => set("name", e.target.value)} />
             <input className="input" type="email" placeholder="Email" value={p.email} onChange={(e) => set("email", e.target.value)} />

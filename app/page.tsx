@@ -326,7 +326,7 @@ export default function Home() {
 
       {held.length > 0 && (
         <section className="callout">
-          <div className="callout-title">I saved you {held.length === 1 ? "a spot" : `${held.length} spots`}. Still going?</div>
+          <div className="callout-title">Selling fast. RSVP before {held.length === 1 ? "it's" : "they're"} gone?</div>
           <div className="cards">
             {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} friends={state.friendsGoing?.[r.event.id]} hidden={state.hiddenFromFollowers?.includes(r.event.id)} />)}
           </div>

@@ -84,7 +84,6 @@ export interface FeedItem {
   byAgent: boolean;
   hot: { hot: boolean; score: number; label: string };
   conflict: boolean;
-  canAutoSignup: boolean;
   /** Sloan programs the event is limited to; empty = open to everyone. */
   programs?: SloanProgram[];
   /** Feed order: relevance + Sloan/Harvard boost + hot boost (backend/pipeline.py priority()). */
@@ -118,7 +117,6 @@ export interface Profile {
   about: string;
   professionalMix: number;
   digestMax: number;
-  autoSignupHot: boolean;
   hotThreshold: number;
   avoidConflicts: boolean;
   timezone: string;
@@ -211,7 +209,6 @@ export interface AppState {
   myCalendar: { title: string; start: string; end: string; allDay: boolean; location?: string | null; free?: boolean }[];
   plans: { event: EventItem; signup: Signup }[];
   agentAvailable: boolean;
-  signupMode: "dry-run" | "live";
   /** Event id → people you follow who are going. */
   friendsGoing: Record<string, Friend[]>;
   /** Follow requests waiting for your answer. */

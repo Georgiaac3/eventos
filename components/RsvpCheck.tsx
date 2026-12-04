@@ -4,15 +4,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { SIGNUPS_CHANGED, api } from "@/lib/api";
 
 /**
- * "Did you finish your RSVP?" When you click "RSVP ↗" on an event we can't sign you up for, the platform opens in a
- * new tab and we can't see whether you actually registered. So we remember the event here, and when you come back to
- * Eventos (the tab is visible again, or on your next visit) we ask. "Yes" marks it Going; "Not yet" keeps it as
- * interested (followers see "is interested"), and the card keeps an "I RSVP'd" button for later.
+ * "Did you RSVP?" When you click "RSVP ↗" (Eventos never signs you up itself), the event's page opens in a new tab and
+ * this asks right away, so the answer is waiting when you come back. "Yes" marks it Going; "Not yet" keeps it as
+ * interested (followers see "is interested"), and the card keeps an "I RSVP'd" button for later. A question left
+ * unanswered (the tab was closed) is asked again on your next visit.
  */
 
 const KEY = "rsvpCheck";
-/** Wait this long after leaving before asking, so a quick glance back doesn't pop it up mid-registration. */
-const MIN_AWAY_MS = 5_000;
+const ASK = "eventos:rsvp-ask";
 /** Forget checks older than this. */
 const MAX_AGE_MS = 14 * 86400_000;
 
@@ -30,12 +29,21 @@ function read(): Check[] {
 function write(list: Check[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
-  } catch { /* private mode: just don't ask */ }
+  } catch { /* private mode: it's still asked now, just not remembered */ }
 }
 
-/** Called when the RSVP page opens in a new tab. */
-export function askAboutRsvp(id: string, title: string) {
-  write([...read().filter((c) => c.id !== id), { id, title, at: Date.now() }]);
+/** Saving the RSVP click, per event: an answer waits for it, so "Yes" can't reach the server before the click does. */
+const saving = new Map<string, Promise<unknown>>();
+
+/** Called when the RSVP page opens in a new tab: asks right away. saved: the request recording the click, if any. */
+export function askAboutRsvp(id: string, title: string, saved?: Promise<unknown>) {
+  if (saved) {
+    saving.set(id, saved);
+    saved.finally(() => { if (saving.get(id) === saved) saving.delete(id); });
+  }
+  const c = { id, title, at: Date.now() };
+  write([...read().filter((x) => x.id !== id), c]);
+  window.dispatchEvent(new CustomEvent<Check>(ASK, { detail: c }));
 }
 
 export function RsvpCheck() {
@@ -44,22 +52,27 @@ export function RsvpCheck() {
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const queue = useRef<Check[]>([]);
 
-  const look = useCallback(() => {
-    if (document.visibilityState !== "visible") return;
-    const due = read().filter((c) => Date.now() - c.at >= MIN_AWAY_MS);
-    if (due.length) setCheck((cur) => cur ?? due[0]);
+  const next = useCallback(() => {
+    const c = queue.current.shift();
+    if (c) setCheck(c);
   }, []);
 
   useEffect(() => {
-    look(); // a check left from an earlier visit
-    document.addEventListener("visibilitychange", look);
-    window.addEventListener("focus", look);
-    return () => {
-      document.removeEventListener("visibilitychange", look);
-      window.removeEventListener("focus", look);
-    };
-  }, [look]);
+    queue.current = read(); // unanswered from an earlier visit
+    next();
+    function onAsk(e: Event) {
+      const c = (e as CustomEvent<Check>).detail;
+      setCheck((cur) => {
+        if (!cur || cur.id === c.id) return c; // nothing open (or the same event): ask now
+        queue.current = [...queue.current.filter((x) => x.id !== c.id), c];
+        return cur;
+      });
+    }
+    window.addEventListener(ASK, onAsk);
+    return () => window.removeEventListener(ASK, onAsk);
+  }, [next]);
 
   useEffect(() => {
     const d = ref.current;
@@ -74,12 +87,13 @@ export function RsvpCheck() {
     if (action) {
       setBusy(true);
       try {
+        await saving.get(check.id)?.catch(() => {});
         await api("signup", { eventId: check.id, action });
         window.dispatchEvent(new Event(SIGNUPS_CHANGED));
       } catch (e) {
-        // The event or the sign-up is gone (removed meanwhile): nothing left to ask about.
+        // The event is gone (no longer listed): nothing left to ask about.
         const msg = e instanceof Error ? e.message : String(e);
-        if (!/unknown event|no sign-up/i.test(msg)) {
+        if (!/unknown event/i.test(msg)) {
           setErr(msg);
           setBusy(false);
           return;
@@ -89,7 +103,7 @@ export function RsvpCheck() {
     }
     write(read().filter((c) => c.id !== check.id));
     setCheck(null);
-    setTimeout(look, 0); // the next one, if you opened several
+    setTimeout(next, 0); // the next one waiting, if any
   }
 
   return (
@@ -100,7 +114,8 @@ export function RsvpCheck() {
           <h2 id={titleId} className="confirm-title">Did you RSVP?</h2>
           <p className="confirm-event">{check.title}</p>
           <p className="confirm-note">
-            Until you do, people who follow you see you as interested, not going.
+            Finish it on the page that just opened, then tell me here. Until then, people who follow you see you as
+            interested, not going.
           </p>
           {err && <p className="err small">{err}</p>}
           <div className="confirm-actions">

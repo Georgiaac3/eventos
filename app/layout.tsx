@@ -9,7 +9,7 @@ const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["nor
 
 export const metadata: Metadata = {
   title: "Eventos",
-  description: "An agent that finds the events worth your time, and signs you up before they sell out.",
+  description: "An agent that finds the events worth your time, and tells you before they sell out.",
 };
 
 /**

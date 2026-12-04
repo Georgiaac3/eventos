@@ -38,7 +38,6 @@ ANTHROPIC_FALLBACKS = env("ANTHROPIC_FALLBACKS", "on").lower() not in ("0", "off
 # through Parley, which wants an input_schema on every tool.)
 SERPAPI_API_KEY = env("SERPAPI_API_KEY")
 
-SIGNUP_MODE = "live" if env("SIGNUP_MODE") == "live" else "dry-run"
 CRON_SECRET = env("CRON_SECRET")
 # Postgres (Supabase in production). For Vercel use Supabase's transaction pooler URL (port 6543).
 DATABASE_URL = env("DATABASE_URL")

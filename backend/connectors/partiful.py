@@ -93,9 +93,6 @@ class Partiful:
     id = "partiful"
     name = "Partiful"
 
-    def can_auto_register(self, ev):
-        return False
-
     def fetch_events(self, state):
         cfg = state["connections"]["partiful"]
         found: dict[str, dict] = {}

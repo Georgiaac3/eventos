@@ -173,12 +173,41 @@ def expand(events: list[IcsEvent], start: datetime, end: datetime) -> list[IcsEv
     return out
 
 
-def fetch_ics(url: str) -> list[IcsEvent]:
+class NotACalendar(ValueError):
+    """A link that isn't a calendar feed, with a message for the user."""
+
+
+def _get_calendar(url: str, timeout: float = 20) -> str:
+    """The feed's text. Raises NotACalendar when the link isn't a reachable iCalendar feed."""
     url = re.sub(r"^webcal:", "https:", url.strip(), flags=re.I)
-    r = httpx.get(url, headers={"User-Agent": "Eventos/0.1 (+calendar sync)"}, timeout=20, follow_redirects=True)
+    if not re.match(r"^https?://[^\s/]+\.[^\s/]+", url, re.I):
+        raise NotACalendar("That isn't a web link. Paste the full address, starting with https:// or webcal://.")
+    try:
+        r = httpx.get(url, headers={"User-Agent": "Eventos/0.1 (+calendar sync)"}, timeout=timeout, follow_redirects=True)
+    except httpx.HTTPError as e:
+        raise NotACalendar("Couldn't open that link. Check it's complete and try again.") from e
+    if r.status_code in (401, 403):
+        raise NotACalendar("That calendar is private. Use its secret iCal address (Google) or make it public (Apple).")
     if r.status_code >= 400:
-        raise RuntimeError(f"{r.status_code} fetching calendar feed")
-    return parse_ics(r.text)
+        raise NotACalendar(f"That link doesn't work (error {r.status_code}). Check it's complete.")
+    # Every iCalendar feed starts with BEGIN:VCALENDAR (a few send a byte-order mark or blank lines first).
+    if not r.text.lstrip("\ufeff \t\r\n")[:200].upper().startswith("BEGIN:VCALENDAR"):
+        raise NotACalendar("That link isn't a calendar feed. Use the calendar's iCal (.ics) address, not the page "
+                           "you see in your browser.")
+    return r.text
+
+
+def check_calendar(url: str) -> str | None:
+    """None if the link is a working calendar feed, otherwise why not (for the user)."""
+    try:
+        _get_calendar(url, timeout=15)
+        return None
+    except NotACalendar as e:
+        return str(e)
+
+
+def fetch_ics(url: str) -> list[IcsEvent]:
+    return parse_ics(_get_calendar(url))
 
 
 def default_end(e: IcsEvent) -> datetime:

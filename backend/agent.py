@@ -1,6 +1,6 @@
 """The Eventos agent: Claude decides what to do with the synced events.
 
-Scheduled scans are one request (run_scan): the steps are always the same (look at the events, rate them, act on hot
+Scheduled scans are one request (run_scan): the steps are always the same (look at the events, rate them, alert on hot
 ones), so Claude gets everything up front and answers with JSON that the app carries out through the same tools and
 limits. Digests and "Ask" use the tool loop (run_agent), since what they need to look up isn't known in advance.
 
@@ -45,12 +45,11 @@ SCAN_SCHEMA = {
     "type": "object",
     "properties": {
         "ratings": _array({"event_id": _STR, "score": {"type": "integer"}, "reason": _STR}),
-        "sign_ups": _array({"event_id": _STR, "why": _STR}),
         "alerts": _array({"title": _STR, "message": _STR, "event_ids": {"type": "array", "items": _STR}}),
         "remember": {"type": "array", "items": _STR},
         "summary": _STR,
     },
-    "required": ["ratings", "sign_ups", "alerts", "remember", "summary"],
+    "required": ["ratings", "alerts", "remember", "summary"],
     "additionalProperties": False,
 }
 
@@ -101,8 +100,6 @@ def run_scan(state: dict[str, Any]) -> dict[str, Any] | None:
         # Carried out through the same tools as the loop, so the same limits and refusals apply.
         if out["ratings"]:
             run.call("rate_events", {"ratings": out["ratings"]})
-        for x in out["sign_ups"]:
-            run.call("sign_up", x)
         for x in out["alerts"]:
             run.call("notify", x)
         for note in out["remember"]:
@@ -152,7 +149,7 @@ def _stream_turn(c: anthropic.Anthropic, kw: dict[str, Any], emit: Callable[[dic
 # What the person sees while a tool runs (streamed "Ask" answers).
 TOOL_STATUS = {
     "list_events": "Looking through events…", "get_event": "Reading the event details…",
-    "check_calendar": "Checking your calendar…", "rate_events": "Rating events for you…", "sign_up": "Signing you up…",
+    "check_calendar": "Checking your calendar…", "rate_events": "Rating events for you…", "sign_up": "Getting the RSVP link…",
     "notify": "Sending an alert…", "send_digest": "Putting your digest together…", "remember": "Noting that for next time…",
     "web_search": "Searching Google…",
 }

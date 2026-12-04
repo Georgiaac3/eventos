@@ -142,6 +142,9 @@ NOT_FOR_STUDENTS = re.compile(
     r"|\bregistration\s+for\s+(?:sponsors|exhibitors|vendors)\b", re.I)
 
 
+CLASH_SCORE = -1  # below every real score (0-100): clashing events are dropped from ranked()
+
+
 def priority(r: dict[str, Any]) -> int:
     """Ordering key for the feed: relevance + platform boost + hot boost."""
     hot = HOT_BOOST if r["hot"]["hot"] and r["score"] >= HOT_MIN_SCORE else 0
@@ -160,6 +163,7 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
     mine = state["profile"].get("sloanProgram") or ""
     off = {pid for pid in CONNECTORS if not state["connections"].get(pid, {}).get("enabled")}
     busy = BusyIndex(state["busy"])
+    avoid = bool(state["profile"].get("avoidConflicts"))
     for ev in state["events"].values():
         if ts(ev["start"]) <= now or ev["id"] in dismissed:
             continue
@@ -172,20 +176,23 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
         if theirs != other_programs:
             continue
         s = state["scores"].get(ev["id"]) or {}
-        cats = event_categories(ev)
         conflict = conflicts(ev, busy)
-        base = s.get("score", 0)
+        # "Skip anything that clashes with my calendar" (Calendar page): a clash scores CLASH_SCORE and isn't shown
+        # anywhere (feed, digests, alerts, the agent). Events you've signed up for always stay.
+        score = CLASH_SCORE if conflict and avoid and ev["id"] not in state["signups"] else s.get("score", 0)
+        if score < 0:
+            continue
+        cats = event_categories(ev)
         reason = s.get("reason", "")
         out.append({
             # Until the AI has tagged an event, show the same keyword guesses the reason line uses, so "Matches food" and
             # the Food provided filter agree.
             "event": {**ev, "category": category(ev, cats), "categories": ordered(list(cats))},
-            "score": round(base * 0.4) if conflict and state["profile"]["avoidConflicts"] else base,
+            "score": score,
             "reason": reason,
             "byAgent": s.get("source") == "claude",
             "hot": hotness(ev, state["snapshots"].get(ev["id"])),
             "conflict": conflict,
-            "canAutoSignup": connector_for(ev).can_auto_register(ev),
             "programs": programs,  # Sloan programs it's limited to; [] = open to everyone
         })
     for r in out:
@@ -195,18 +202,19 @@ def ranked(state: dict[str, Any], other_programs: bool = False) -> list[dict[str
 
 
 def sign_up(state: dict[str, Any], event_id: str, by: str) -> dict[str, Any]:
+    """Records that you want to go and where to RSVP. Nothing is sent to the platform: Eventos never registers anyone,
+    you RSVP on the event's page ("needs_action" until you say you did)."""
     ev = state["events"].get(event_id)
     if not ev:
         raise ValueError("Unknown event")
     r = connector_for(ev).register(ev, state["profile"])
-    status = "needs_action" if r.status == "needs_action" else ("held" if by == "agent" else "confirmed")
-    state["signups"][event_id] = {"eventId": event_id, "status": status, "at": now_iso(), "by": by,
-                                  "simulated": r.simulated, "note": r.note, "actionUrl": r.action_url}
+    state["signups"][event_id] = {"eventId": event_id, "status": "needs_action", "at": now_iso(), "by": by,
+                                  "simulated": False, "note": r.note, "actionUrl": r.action_url or ev.get("url")}
     return state["signups"][event_id]
 
 
 def run_rules(state: dict[str, Any]) -> list[str]:
-    """Fallback without the agent: hot + relevant + free → hold a spot or alert."""
+    """Fallback without the agent: hot + relevant + free → alert (never signs up: you RSVP yourself)."""
     p, actions = state["profile"], []
     if not p["onboarded"]:
         return actions
@@ -218,16 +226,8 @@ def run_rules(state: dict[str, Any]) -> list[str]:
             continue
         if any(n["kind"] == "hot" and ev["id"] in n.get("eventIds", []) for n in state["notifications"]):
             continue
-        if p["autoSignupHot"] and r["canAutoSignup"]:
-            s = sign_up(state, ev["id"], "agent")
-            if s["status"] == "held":
-                n = push_notification(state, "hot", f"Grabbed a spot: {ev['title']}",
-                                      f"{hot['label']}. I signed you up{' (dry-run)' if s['simulated'] else ''} — still want to go?", [ev["id"]])
-                notify_external(state, n)
-                actions.append(f"held {ev['title']}")
-                continue
         n = push_notification(state, "hot", f"Filling fast: {ev['title']}",
-                              f"{hot['label']}. Sign up on {LABEL[ev['platform']]}.", [ev["id"]])
+                              f"{hot['label']}. RSVP on {LABEL[ev['platform']]} before it's gone.", [ev["id"]])
         notify_external(state, n)
         actions.append(f"alerted {ev['title']}")
     return actions

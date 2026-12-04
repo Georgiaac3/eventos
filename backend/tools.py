@@ -1,6 +1,6 @@
 """Agent tools: the JSON schemas Claude sees and their implementations.
 
-Hard limits (per-run caps, auto-sign-up rules) are enforced here, not in the prompt.
+Hard limits (per-run caps; no sign-ups outside "Ask") are enforced here, not in the prompt.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from .pipeline import make_digest, push_notification, ranked, sign_up
 from .rank import profile_hash
 from .util import fmt_local, ts
 
-MAX_SIGNUPS_PER_RUN = 3
 MAX_ALERTS_PER_RUN = 3
 
 
@@ -44,10 +43,10 @@ TOOLS = [
                                                    "properties": {"event_id": {"type": "string"}, "score": {"type": "integer"}, "reason": {"type": "string"}}}}},
           ["ratings"]),
     _tool("sign_up",
-          "Sign the user up. Platforms without automation return a link they finish themselves. During scans: only hot, clearly relevant "
-          "events, and only when auto-sign-up is on; the user confirms later.",
+          "Only when the user asks to sign up / RSVP: saves the event to their plans and returns its RSVP link. Eventos never "
+          "registers anyone; they RSVP on the event's page themselves, so give them the link and never say they're signed up.",
           {"event_id": {"type": "string"}, "why": {"type": "string", "description": "One sentence shown to the user"}}, ["event_id", "why"]),
-    _tool("notify", "Send an immediate alert (in-app, plus email/webhook if configured). For hot events you can't or shouldn't sign up for.",
+    _tool("notify", "Send an immediate alert (in-app, plus email/webhook if configured), e.g. for a hot event they'd want to RSVP to.",
           {"title": {"type": "string"}, "message": {"type": "string"}, "event_ids": {"type": "array", "items": {"type": "string"}}},
           ["title", "message", "event_ids"]),
     _tool("remember", "Save a durable note about the user's preferences, learned from their feedback or requests.",
@@ -77,7 +76,7 @@ class ToolRunner:
         self.s, self.trigger = state, trigger
         self.tz = state["profile"]["timezone"]
         self.hash = profile_hash(state["profile"])
-        self.signups = self.alerts = 0
+        self.alerts = 0
         self.steps: list[dict[str, str]] = []
         self.cards: dict[str, Any] | None = None  # set by update_cards: {"action", "event_ids"}
 
@@ -131,7 +130,6 @@ class ToolRunner:
                 "SOLD OUT" if e.get("soldOut") else f"HOT ({r['hot']['label']})" if r["hot"]["hot"] else r["hot"]["label"],
                 "CONFLICTS WITH CALENDAR" if r["conflict"] else None,
                 f"signup={s['signups'][e['id']]['status']}" if e["id"] in s["signups"] else None,
-                "auto-signup-possible" if r["canAutoSignup"] else "signup-via-link-only",
                 f"your-rating={sc['score']}" if sc.get("source") == "claude" and sc.get("profileHash") == self.hash else None,
                 f'about="{" ".join((e.get("description") or "").split())[:200]}"' if about and e.get("description") else None,
             ] if x))
@@ -169,29 +167,21 @@ class ToolRunner:
         return f"Saved {n} ratings."
 
     def t_sign_up(self, event_id: str, why: str) -> str:
+        """Chat only, when the user asks. Eventos never registers anyone: this saves the event as one they want to go
+        to and gives the RSVP link; they RSVP on the event's page themselves."""
         s = self.s
         ev = s["events"].get(event_id)
         if not ev:
             return "Error: unknown event_id"
-        if event_id in s["signups"]:
-            return f"Already {s['signups'][event_id]['status']}."
         if self.trigger != "ask":
-            if not s["profile"]["autoSignupHot"]:
-                return "Refused: auto-sign-up is OFF. Use notify instead."
-            if self.signups >= MAX_SIGNUPS_PER_RUN:
-                return "Refused: sign-up limit for this run reached."
-            r = next((x for x in ranked(s) if x["event"]["id"] == event_id), None)
-            if not r or not r["hot"]["hot"]:
-                return "Refused: during scans you may only grab spots for hot events. Rate it or notify instead."
-            if s["profile"]["avoidConflicts"] and r["conflict"]:
-                return "Refused: conflicts with the user's calendar."
-        su = sign_up(s, event_id, "user" if self.trigger == "ask" else "agent")
-        self.signups += 1
-        title = {"held": f"Grabbed a spot: {ev['title']}", "needs_action": f"Finish signing up: {ev['title']}"}.get(su["status"], f"You're going: {ev['title']}")
-        body = why + (" Still want to go?" if su["status"] == "held" else "") + (f" {su['note']}" if su["status"] == "needs_action" else "") + (" (dry-run)" if su["simulated"] else "")
-        notify_external(s, push_notification(s, "hot" if su["status"] != "confirmed" else "signup", title, body, [event_id]))
-        link = f" Link: {su['actionUrl']}" if su["status"] == "needs_action" else ""
-        return f"{su['status']}{' (dry-run, not sent to platform)' if su['simulated'] else ''}: {su['note']}{link}"
+            return "Refused: Eventos never signs anyone up. Use notify instead."
+        if event_id in s["signups"] and s["signups"][event_id]["status"] != "declined":
+            return f"Already {s['signups'][event_id]['status']}."
+        su = sign_up(s, event_id, "user")
+        notify_external(s, push_notification(s, "signup", f"RSVP: {ev['title']}",
+                                             f"{why} {su['note']}".strip(), [event_id]))
+        return (f"Saved as interested; NOT registered. They must RSVP themselves at {su['actionUrl']} "
+                f"({su['note']}). Tell them that; never say they're signed up.")
 
     def t_notify(self, title: str, message: str, event_ids: list[str]) -> str:
         s = self.s
@@ -258,7 +248,8 @@ class ToolRunner:
 def tools_for(trigger: str) -> list[dict[str, Any]]:
     """send_digest is only offered on digest and ask runs, and web search only on "Ask". "Ask" has no rate_events:
     rating is the scan's job, and leaving it out saves a round trip before the answer."""
-    tools = [t for t in TOOLS if not (trigger == "ask" and t["name"] == "rate_events")]
+    # sign_up is for "Ask" only (the user asked): scans and digests never sign anyone up.
+    tools = [t for t in TOOLS if not (trigger == "ask" and t["name"] == "rate_events") and not (trigger != "ask" and t["name"] == "sign_up")]
     if trigger != "scan":
         tools.append(DIGEST_TOOL)
     if trigger == "ask" and config.SERPAPI_API_KEY:

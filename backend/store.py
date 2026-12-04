@@ -31,7 +31,6 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "about": "",
     "professionalMix": 60,
     "digestMax": 6,
-    "autoSignupHot": True,
     "hotThreshold": 60,
     "avoidConflicts": True,
     "timezone": "America/New_York",

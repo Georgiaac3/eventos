@@ -9,7 +9,7 @@ import httpx
 from .. import config
 from ..area import in_area
 from ..util import pmap
-from .base import UA, RegisterResult, needs_action, price_label, simulated
+from .base import UA, RegisterResult, needs_action, price_label
 
 API = "https://api.lu.ma"
 
@@ -76,9 +76,6 @@ class Luma:
     id = "luma"
     name = "Luma"
 
-    def can_auto_register(self, ev):
-        return bool(ev.get("isFree")) and not ev.get("requiresApproval") and not ev.get("soldOut")
-
     def fetch_events(self, state):
         cfg = state["connections"]["luma"]
 
@@ -104,20 +101,7 @@ class Luma:
         return [ev for evs in pmap(lambda j: j[0](j[1]), jobs) for ev in evs]
 
     def register(self, ev, profile) -> RegisterResult:
-        if not self.can_auto_register(ev):
-            why = ("Paid ticket — needs checkout." if ev.get("isFree") is False
-                   else "Host approval required — apply on Luma." if ev.get("requiresApproval")
-                   else "Not open for automatic registration.")
-            return needs_action(ev, why)
-        if config.SIGNUP_MODE == "dry-run":
-            return simulated(ev)
-        if not profile.get("name") or not profile.get("email"):
-            return needs_action(ev, "Add your name and email in Preferences so the agent can register for you.")
-        # Same request Luma's public RSVP form makes for free, no-question events.
-        r = httpx.post(f"{API}/event/register", headers={"User-Agent": UA}, timeout=20, json={
-            "event_api_id": ev["externalId"], "name": profile["name"], "email": profile["email"],
-            "registration_answers": [], "ticket_type_to_selection": {}, "timezone": profile.get("timezone"),
-        })
-        if r.status_code >= 400:
-            return needs_action(ev, f"Luma rejected automatic registration ({r.status_code}) — it may have questions to answer.")
-        return RegisterResult("registered", False, f"Registered on Luma as {profile['email']}.", ev.get("url"))
+        why = ("Paid ticket — get it on Luma." if ev.get("isFree") is False
+               else "Host approval required — apply on Luma." if ev.get("requiresApproval")
+               else "RSVP on Luma.")
+        return needs_action(ev, why)
