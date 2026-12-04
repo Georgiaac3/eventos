@@ -4,6 +4,8 @@ An agent that finds events worth your time on **Luma, Eventbrite, MIT Sloan Grou
 against your calendar, warns you before they sell out, and sends a short digest twice a week. It never signs you up:
 you RSVP on the event's own page.
 
+![Eventos home page](docs/screenshot.png)
+
 - **Backend:** Python (FastAPI) in `backend/`, served at `/api/*` (docs at http://localhost:8000/api/docs)
 - **Frontend:** Next.js in `app/`
 - **Database & login:** Supabase (Postgres + Auth), migrations with Alembic in `migrations/`
