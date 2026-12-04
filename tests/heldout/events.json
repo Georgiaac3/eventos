@@ -1,0 +1,287 @@
+{
+ "_about": "Held-out events, picked at random on 2026-12-03 (seed 20261203) from events never used while building or tuning the app. Frozen as they were stored then (including the AI's tags). Do not tune code against these.",
+ "events": [
+  {
+   "id": "sloan:38c3ce911814ee779991c69e876660881212026_2:18:47_PM@campusgroups.com",
+   "platform": "sloan",
+   "externalId": "38c3ce911814ee779991c69e876660881212026_2:18:47_PM@campusgroups.com",
+   "title": "The Yarn - April 2027",
+   "start": "2027-04-13T23:00:00+00:00",
+   "end": "2027-04-14T01:00:00+00:00",
+   "host": "The Yarn",
+   "hostPage": "https://sloangroups.mit.edu/Yarn/rsvp_boot?id=1937656#event_host",
+   "location": null,
+   "url": "https://sloangroups.mit.edu/rsvp?id=1937656",
+   "tags": [
+    "sloan",
+    "YARN",
+    "Community",
+    "Student Life",
+    "Storytelling"
+   ],
+   "description": "Enjoy an evening of storytelling from your fellow Sloanies. Dinner provided. The Yarn is dedicated to empowerment through the art of storytelling, creating a platform within the MIT Sloan community where voices can be heard, diverse experiences shared, and true selves revealed. We commit to fostering an environment of openness, authenticity, and courage, allowing our speakers to connect deeply with an inclusive audience beyond conventional classroom and professional interactions. Our mission is to transform personal narratives into powerful tools for connection, understanding, growth, and community. Dress Code: Casual (jeans ok) --- Event Details: https://sloangroups.mit.edu/rsvp?id=1937656",
+   "case": "H01"
+  },
+  {
+   "id": "sloan:0fde654a6e8e7b3499f5e1c791e795179282026_9:47:11_AM@campusgroups.com",
+   "platform": "sloan",
+   "externalId": "0fde654a6e8e7b3499f5e1c791e795179282026_9:47:11_AM@campusgroups.com",
+   "title": "MIT Sloan ClubFest",
+   "start": "2027-09-09T23:00:00+00:00",
+   "end": "2027-09-10T01:00:00+00:00",
+   "host": "Student Life",
+   "hostPage": "https://sloangroups.mit.edu/studentlife/rsvp_boot?id=1936892#event_host",
+   "location": "Boston Marriott Cambridge, Kendall Square, 50 Broadway, Cambridge, MA 02142, United States",
+   "url": "https://sloangroups.mit.edu/rsvp?id=1936892",
+   "tags": [
+    "sloan",
+    "STUDENTLIFE",
+    "Community",
+    "Clubs",
+    "Community Engagement",
+    "OneSloan",
+    "Student Engagement",
+    "SLO"
+   ],
+   "description": "Reminder",
+   "case": "H02"
+  },
+  {
+   "id": "sloan:526cebcfe007214c3fb615a09848e5141142026_11:28:00_AM@campusgroups.com",
+   "platform": "sloan",
+   "externalId": "526cebcfe007214c3fb615a09848e5141142026_11:28:00_AM@campusgroups.com",
+   "title": "Rolling Sloans - Fall 2026 Concert",
+   "start": "2026-12-11T01:00:00+00:00",
+   "end": "2026-12-11T05:00:00+00:00",
+   "host": "Rolling Sloans Club",
+   "hostPage": "https://sloangroups.mit.edu/rollingsloans/rsvp_boot?id=1937360#event_host",
+   "location": "Paradise Rock Club, 967 Commonwealth Ave, Boston, MA 02215, United States",
+   "url": "https://sloangroups.mit.edu/rsvp?id=1937360",
+   "tags": [
+    "sloan",
+    "ROLLINGSLOANS",
+    "Community",
+    "2026",
+    "Arts",
+    "C-Function",
+    "Club Event",
+    "Culture",
+    "Music",
+    "Sloan",
+    "Student Life"
+   ],
+   "description": "Sloan’s favorite band is BACK! The Rolling Sloans return to Paradise Rock Club for a night of electrifying music and community. Come rock out with your classmates and experience the energy that makes Sloan legendary. Dress Code: Casual (jeans ok) --- Event Details: https://sloangroups.mit.edu/rsvp?id=1937360",
+   "categories": [
+    "arts"
+   ],
+   "categoriesBy": "claude",
+   "categoriesV": 2,
+   "audience": [],
+   "audienceV": 1,
+   "case": "H03"
+  },
+  {
+   "id": "harvard:http://uid.trumba.com/event/213275080",
+   "platform": "harvard",
+   "externalId": "http://uid.trumba.com/event/213275080",
+   "title": "Soviet Cultural Diplomacy, Karelia, and Finno-Soviet Relations across the Cold War Divide",
+   "start": "2026-12-07T16:30:00-05:00",
+   "end": "2026-12-07T18:00:00-05:00",
+   "host": null,
+   "hostPage": null,
+   "location": "S354 CGIS South, 1730 Cambridge St. , Cambridge",
+   "url": "https://daviscenter.fas.harvard.edu/events/soviet-cultural-diplomacy-karelia-and-finno-soviet-relations-across-cold-war-divide",
+   "tags": [
+    "harvard",
+    "Harvard University Gazette"
+   ],
+   "description": "Gazette Classification: Humanities,Lecture,Social Sciences, Organization/Sponsor: Davis Center for Russian and Eurasian Studies, Speaker(s): Diego Benning Wang , Visiting Scholar, Davis Center; Adjunct Professor, Kean University , Cost: Free, Ticket Web Link: https://www.eventbrite.com/e/cultural-diplomacy-karelia-and-finno-soviet-affairs-across-the-cold-war-tickets-2004605848054?aff=oddtdtcreator, Contact Info: laura_sargent@fas.harvard.edu, Harvard Key Required: No, Link: https://daviscenter.fas.harvard.edu/events/soviet-cultural-diplomacy-karelia-and-finno-soviet-relations-across-cold-war-divide, , This seminar will discuss the Soviet government's cultural diplomacy in the newly annexed region of Karelia during the late Stalin period.",
+   "categories": [
+    "talk"
+   ],
+   "categoriesBy": "claude",
+   "categoriesV": 2,
+   "audience": [],
+   "audienceV": 1,
+   "case": "H04"
+  },
+  {
+   "id": "harvard:http://uid.trumba.com/event/212259029",
+   "platform": "harvard",
+   "externalId": "http://uid.trumba.com/event/212259029",
+   "title": "Public Research Talk - 1960s Transcendentalism in Black and White: Thomas Merton and William Melvin Kelley as Thoreauvians",
+   "start": "2026-12-14T12:00:00-05:00",
+   "end": "2026-12-14T13:30:00-05:00",
+   "host": null,
+   "hostPage": null,
+   "location": "Common Room, CSWR, 42 Francis Ave., Cambridge, MA",
+   "url": "https://www.trumba.com/calendars/gazette.ics",
+   "tags": [
+    "harvard",
+    "Show on Harvard Gazette"
+   ],
+   "description": "Programming Series: Transcendentalism, Gazette Classification: Humanities,Lecture,Religion, Sponsor: Center for the Study of World Religions, Contact: cswr@hds.harvard.edu, , This event is open to Harvard Faculty and Staff only. , Please register to attend in person ., Please register to attend on Zoom ., , Transcendentalism is often conceived as a 19th-century philosophical and literary movement whose central proponents were residents of Concord, Massachusetts. What does it mean to conceive it, instead, as a tradition that might be alive today? This talk addresses this question through the examples of two 20th-century writers who took Thoreau to be an important predecessor. Thomas Merton and William Melvin Kelley both took Walden as a major influence on their own lives and work. They emulated key features in a tradition of Transcendentalism that lived in Thoreau's departure from Concord to Walden Woods, Thomas Merton's departure from “the world” to the monastery, and William Melvin Kelley's departure from Harvard and from what he called “the Plantation.” All three of these Transcendentalists were asking: What do I need to leave behind to achieve the life I long for? When we ask th",
+   "case": "H05"
+  },
+  {
+   "id": "harvard:http://uid.trumba.com/event/206637830",
+   "platform": "harvard",
+   "externalId": "http://uid.trumba.com/event/206637830",
+   "title": "Ground Rules: Property and the Making and Remaking of the American Countryside",
+   "start": "2026-12-09T12:00:00-05:00",
+   "end": "2026-12-09T13:00:00-05:00",
+   "host": null,
+   "hostPage": null,
+   "location": "Please register for Zoom link",
+   "url": "https://www.radcliffe.harvard.edu/event/2026-jessica-a-shoemaker-fellow-presentation-virtual",
+   "tags": [
+    "harvard",
+    "Harvard University Gazette"
+   ],
+   "description": "Online Location: Please register for Zoom link, Gazette Classification: Environmental Sciences,Lecture,Social Sciences, Organization/Sponsor: Harvard Radcliffe Institute, Speaker(s): 2026–2027 Radcliffe-Salata Climate Justice Fellow Jessica A. Shoemaker, Cost: Free, Ticket Web Link: https://www.radcliffe.harvard.edu/event/2026-jessica-a-shoemaker-fellow-presentation-virtual, Contact Info: events@radcliffe.harvard.edu, Harvard Key Required: No, Link: https://www.radcliffe.harvard.edu/event/2026-jessica-a-shoemaker-fellow-presentation-virtual, , Jessica A. Shoemaker is a legal scholar whose work explores how property law shapes human communities and environmental conditions across the American countryside. At Radcliffe, she will write a book examining how property rules—shaped by ongoing collective choices—make and remake rural landscapes, including in contemporary conflicts over farmland transitions, energy infrastructure, and Indigenous land claims.",
+   "categories": [
+    "talk"
+   ],
+   "categoriesBy": "claude",
+   "categoriesV": 2,
+   "audience": [],
+   "audienceV": 1,
+   "case": "H06"
+  },
+  {
+   "id": "luma:evt-hzGrIBQyRg5B3V5",
+   "platform": "luma",
+   "externalId": "evt-hzGrIBQyRg5B3V5",
+   "title": "Year in Review & Photography Show",
+   "start": "2027-01-12T20:30:00.000Z",
+   "end": "2027-01-12T22:00:00.000Z",
+   "host": "john werner, Theo Ehrmann",
+   "location": "New England Aquarium, Boston, MA",
+   "url": "https://lu.ma/3oxxi7sz",
+   "price": "Free",
+   "isFree": true,
+   "requiresApproval": false,
+   "tags": [
+    "luma:boston"
+   ],
+   "description": "Thoughtleader events that focus on actionable ideas.",
+   "case": "H07"
+  },
+  {
+   "id": "luma:evt-9wcsGa5mzY9LUhN",
+   "platform": "luma",
+   "externalId": "evt-9wcsGa5mzY9LUhN",
+   "title": "Boston Chief of Staff Happy Hour & Community Relaunch",
+   "start": "2026-12-08T22:30:00.000Z",
+   "end": "2026-12-09T00:30:00.000Z",
+   "host": "Chief of Staff Network, Nina Mitchell, Julie Vultaggio",
+   "location": "West End, Boston, MA",
+   "url": "https://lu.ma/chiefof-r0h5",
+   "price": "Free",
+   "isFree": true,
+   "requiresApproval": true,
+   "tags": [
+    "luma:boston"
+   ],
+   "description": "The Chief of Staff Network is the leading professional community for operators and Chiefs of Staff, designed to help members grow through connection, learning, and shared experience.",
+   "categories": [
+    "networking",
+    "food",
+    "party"
+   ],
+   "categoriesBy": "claude",
+   "categoriesV": 2,
+   "audience": [],
+   "audienceV": 1,
+   "case": "H08"
+  },
+  {
+   "id": "eventbrite:2005659527638",
+   "platform": "eventbrite",
+   "externalId": "2005659527638",
+   "title": "Boston Health Innovation Night: Extending Health, Not Just Treating Disease",
+   "start": "2027-02-18T17:30:00-05:00",
+   "end": "2027-02-18T20:30:00-05:00",
+   "host": null,
+   "location": "Liberty Lobby Bar, Boston",
+   "url": "https://www.eventbrite.com/e/boston-health-innovation-night-extending-health-not-just-treating-disease-registration-2005659527638",
+   "price": "$16.78–$22.11",
+   "isFree": false,
+   "tags": [
+    "Personal health",
+    "Health & Wellness",
+    "Party or Social Gathering",
+    "Health"
+   ],
+   "description": "An evening for healthcare & longevity innovators, enthusiasts, practitioners, and investors to get together and talk about the future",
+   "case": "H09"
+  },
+  {
+   "id": "eventbrite:1994715617107",
+   "platform": "eventbrite",
+   "externalId": "1994715617107",
+   "title": "Boston's Biggest Business, Tech & Entrepreneur Networking Soiree",
+   "start": "2027-02-22T18:00:00-05:00",
+   "end": "2027-02-22T20:00:00-05:00",
+   "host": null,
+   "location": "Carrie Nation Cocktail Club, Boston",
+   "url": "https://www.eventbrite.com/e/bostons-biggest-business-tech-entrepreneur-networking-soiree-tickets-1994715617107",
+   "price": "$0–$215.26",
+   "isFree": false,
+   "tags": [
+    "Startups & Small Business",
+    "Business & Professional",
+    "Meeting or Networking Event",
+    "Business"
+   ],
+   "description": "Boston's top business, tech, and entrepreneurial minds at the ultimate networking extravaganza.",
+   "case": "H10"
+  },
+  {
+   "id": "partiful:o9yqsvSEzZKaiNYiJPef",
+   "platform": "partiful",
+   "externalId": "o9yqsvSEzZKaiNYiJPef",
+   "title": "Pints & Periods: Women's Health Trivia Night",
+   "start": "2026-12-06T22:00:00.000Z",
+   "end": "2026-12-07T00:30:00.000Z",
+   "host": null,
+   "location": "70 Beacon St, Somerville, MA",
+   "url": "https://partiful.com/e/o9yqsvSEzZKaiNYiJPef",
+   "price": null,
+   "tags": [
+    "partiful",
+    "social"
+   ],
+   "description": "Join us at Tall Order for a Sunday night of women’s health trivia, raffles, and community in support of two Boston Marathon runners.\n\nSharon is running for Dana-Farber in memory of her cousin Sudi, who died of breast cancer this summer. Emily is running for Tufts Medical Center, where she had endometriosis surgery this year.\n\nThe event is free to attend; donations are encouraged and appreciated. Food will be available to order, and Tall Order will donate $1 from each order of a select cocktail to our fundraiser.\n\nNo training plan required. No one will ask you to run 26.2 miles. (We may ask you to identify a reproductive organ.)",
+   "category": "personal",
+   "categories": [
+    "health",
+    "party"
+   ],
+   "categoriesBy": "claude",
+   "categoriesV": 2,
+   "audience": [],
+   "audienceV": 1,
+   "case": "H11"
+  },
+  {
+   "id": "partiful:gaIk05crVUnKkCo7EqGo",
+   "platform": "partiful",
+   "externalId": "gaIk05crVUnKkCo7EqGo",
+   "title": "December Silent Reading Meetup",
+   "start": "2026-12-12T19:00:00.000Z",
+   "end": null,
+   "host": null,
+   "location": "700 Boylston St, Boston, MA",
+   "url": "https://partiful.com/e/gaIk05crVUnKkCo7EqGo",
+   "price": null,
+   "tags": [
+    "partiful",
+    "social"
+   ],
+   "description": "Come join us for a silent reading style meet-up!\n\nWe are usually a group of 20- to 30 - somethings. If you love reading, we would love for you to join. Through the colder weather, we will be meeting in different cafés each month in the Boston area.\n\nWhat you can expect:\n~2:00pm to 2:15pm: Introductions\n~2:15pm to 3:00pm: Silent reading! Bring whatever is on your TBR pile :)\n~3:00pm - stay and chat. We will also have a book themed game if anyone is interested.",
+   "category": "personal",
+   "case": "H12"
+  }
+ ]
+}

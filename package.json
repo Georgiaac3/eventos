@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/venv.mjs pytest tests -v",
     "db:migrate": "node scripts/venv.mjs alembic upgrade head",
     "db:revision": "node scripts/venv.mjs alembic revision --autogenerate -m"
   },
