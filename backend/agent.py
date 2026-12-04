@@ -178,6 +178,8 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
     messages: list[Any] = [{"role": "user", "content": [
         {"type": "text", "text": f"{user_message(state, trigger, request)}\n\n{listing}", "cache_control": {"type": "ephemeral"}}]}]
     tools = tools_for(trigger)
+    if trigger == "ask" and not state["connections"]["calendars"]["icsUrls"]:
+        tools = [t for t in tools if t["name"] != "check_calendar"]  # no calendar connected: nothing to check
     # Scheduled scans and digests use the faster model at low effort; a person waiting on "Ask" gets the main model.
     model, effort = (config.ANTHROPIC_MODEL, ASK_EFFORT) if trigger == "ask" else (config.AGENT_FAST_MODEL, "low")
     # Tools + system prompt are the same on every turn: cache them.

@@ -30,8 +30,9 @@ def feedback(s: dict[str, Any]) -> str:
 HOW_TOOLS = """- The current event list is in the first message; call list_events only if you need a different scope. Use get_event when a title alone isn't enough, and check_calendar before committing them to anything.
 - Call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn.
 - Rate the events you look at with rate_events; that orders their feed."""
-HOW_ASK = """- The current event list, with the start of each description, is in the first message; call list_events only if you need a different scope. Use get_event only when that isn't enough, and check_calendar before recommending or committing them to anything.
-- They're waiting for your answer: use as few tools as you need, and call independent tools together in one turn (e.g. check_calendar and get_event at once) rather than one per turn."""
+HOW_ASK = """- The current event list, with the start of each description, is in the first message; call list_events only if you need a different scope. Use get_event only when that isn't enough.
+- The list already marks every event that clashes with their calendar (CONFLICTS WITH CALENDAR), so you don't need check_calendar to recommend events: a question like "run clubs in Boston" needs no calendar check. Call check_calendar only when the question is about their schedule (e.g. "what can I do when I'm free Saturday?", "am I free Friday night?") or right before you sign them up. If it isn't among your tools, no calendar is connected: don't mention their calendar unless they ask.
+- They're waiting for your answer: use as few tools as you need, and call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn."""
 HOW_WEB = """- The event list only covers events on their connected platforms. When it can't fully answer (they ask about clubs, groups, places or recurring things like run clubs, or only one or two events fit), use web_search to fill the gap, e.g. "run clubs Cambridge Somerville Boston". Skip it when their events already answer the question, and search before you start writing the answer.
 - Lead with what's in their events, then add what you found on the web under its own short heading. Link each web result as [Name](url), using a URL from the search results, and say when and where it meets if the results say."""
 HOW_ONE_CALL = """- Everything you need is in the first message: each event's details, whether it's hot, and whether it clashes with their calendar. You can't call tools; answer once, as JSON, and the app carries out your decisions.
@@ -76,7 +77,8 @@ def user_message(state: dict[str, Any], trigger: str, request: str | None = None
                      for r in (state.get("lastSync") or {}).get("results", [])) or "none"
     if trigger == "ask":
         task = (f'The user asks: "{request}"\nHelp them with your tools. If they ask you to sign them up, do it (scan restrictions '
-                "don't apply to direct requests), but check their calendar and mention conflicts. Answer them directly at the end.")
+                "don't apply to direct requests), but first check their calendar (if one is connected) and mention conflicts. "
+                "Answer them directly at the end.")
     else:
         task = TASKS[trigger]
     return f"Now: {fmt_local(now_iso(), tz)} ({tz}).\nLatest sync: {sync}.\n\nTheir recent feedback:\n{feedback(state)}\n\n{task}"
