@@ -187,6 +187,8 @@ export interface AgentRun {
   steps: { tool: string; input: string; result: string }[];
   summary: string;
   error?: string | null;
+  /** "Ask" only: how the agent changed the chat's event cards (update_cards), or null when it left them alone. */
+  cards?: { action: "replace" | "remove"; event_ids: string[] } | null;
 }
 
 export interface AppState {
@@ -323,13 +325,18 @@ export type AskEvent =
   | { type: "clear" }
   | { type: "done"; run: AgentRun };
 
-/** Ask the agent; `onEvent` gets the answer as it's written. Resolves with the finished run. */
-export async function askStream(message: string, onEvent: (e: AskEvent) => void): Promise<AgentRun> {
+/** One earlier question and its answer in the current chat session. */
+export interface AskTurn { q: string; a: string }
+
+/** Ask the agent; `history` is the chat so far (oldest first), so follow-ups have context, and `cards` the event cards
+ * shown under it (the agent changes them only when asked). `onEvent` gets the answer
+ * as it's written. Resolves with the finished run. */
+export async function askStream(message: string, history: AskTurn[], cards: string[], onEvent: (e: AskEvent) => void): Promise<AgentRun> {
   const token = await accessToken();
   const res = await fetch("/api/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, history, cards }),
     cache: "no-store",
   });
   if (res.status === 401) {

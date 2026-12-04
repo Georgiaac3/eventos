@@ -299,8 +299,19 @@ def post_digest(user: User = Depends(current_user)) -> dict[str, Any]:
         return _digest(s)
 
 
+class AskTurn(BaseModel):
+    """An earlier question and answer in the same chat session, so follow-ups have context."""
+    q: str = Field(max_length=1000)
+    a: str = Field(max_length=8000)
+
+
 class AskIn(BaseModel):
     message: str
+    history: list[AskTurn] = Field(default_factory=list, max_length=50)
+    cards: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=60)  # ids shown under the chat
+
+
+HISTORY_TURNS = 10  # earlier turns the agent sees; older ones still show on the page
 
 
 @app.post("/api/ask")
@@ -327,7 +338,8 @@ def post_ask(body: AskIn, user: User = Depends(current_user)) -> StreamingRespon
                     sync_all(s, tag=False)  # tagging can wait for the next refresh; answer sooner
                     score_events(s)
                 events.put({"type": "status", "text": "Thinking…"})
-                run = run_agent(s, "ask", message, on_event=events.put)
+                history = [{"q": t.q.strip(), "a": t.a.strip()} for t in body.history[-HISTORY_TURNS:] if t.q.strip() and t.a.strip()]
+                run = run_agent(s, "ask", message, on_event=events.put, history=history, cards=body.cards)
             events.put({"type": "done", "run": run})
         except Exception as e:  # e.g. the database is unreachable: tell the page instead of cutting the stream
             events.put({"type": "done", "run": {"summary": "", "error": f"Something went wrong: {e}", "steps": []}})

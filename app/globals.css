@@ -75,16 +75,45 @@ a { color: inherit; text-decoration: none; }
 
 /* ── ask bar ─────────────────────────── */
 .ask { position: relative; }
-.ask input {
-  width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--hover);
-  border: 1px solid transparent; border-radius: 12px; padding: 12px 90px 12px 16px; outline: none; transition: border-color .2s, background .2s;
+.ask textarea {
+  display: block; width: 100%; max-height: 240px; resize: none; overflow-y: auto; font: inherit; font-size: 15px; line-height: 1.5;
+  color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 18px;
+  padding: 13px 52px 13px 18px; outline: none; transition: border-color .2s, box-shadow .2s;
 }
-.ask input::placeholder { color: var(--muted); }
-.ask input:focus { border-color: var(--line); background: var(--bg); }
-.ask button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.ask textarea::placeholder { color: var(--muted); }
+.ask textarea:focus { border-color: var(--muted); box-shadow: 0 1px 6px rgba(0, 0, 0, .06); }
+.ask textarea:disabled { opacity: .7; }
+.ask-send {
+  position: absolute; right: 10px; bottom: 9px; width: 32px; height: 32px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--ink); background: transparent;
+}
+.ask-send:hover:not(:disabled) { background: var(--hover); }
 .ask-count { text-align: right; margin: 4px 12px 0 0; }
 .answer { position: relative; margin: 14px 0 0; padding: 14px 44px 14px 18px; border-radius: 12px; background: var(--hover); font-size: 14px; line-height: 1.6; }
 .answer .close { position: absolute; top: 8px; right: 8px; }
+.answer-events { margin-top: 14px; }
+/* ── chat: the questions and answers of this session, above the ask bar ── */
+.chat { margin: 18px 0 0; }
+.chat-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 12px; }
+.chat-actions { display: inline-flex; gap: 14px; }
+.chat-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.chat-toggle .chev { display: inline-block; transition: transform .15s; font-size: 16px; line-height: 1; }
+.chat-toggle .chev.open { transform: rotate(90deg); }
+/* The conversation scrolls inside a panel about a third of the window tall, so the cards and feed stay in view. */
+.chat-log {
+  max-height: 30vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; scrollbar-gutter: stable;
+}
+.chat-log[hidden] { display: none; }
+.turn + .turn { margin-top: 32px; }
+.ask-q {
+  margin-left: auto; width: fit-content; max-width: 75%; padding: 12px 18px; border-radius: 18px;
+  background: var(--hover); color: var(--ink); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* Answers read as plain text (no box), like a chat transcript. */
+.chat .answer { margin-top: 16px; padding: 0; background: none; border-radius: 0; font-size: 15px; line-height: 1.65; }
+.chat .answer.err { color: var(--accent); }
+.chat-ask { margin-top: 14px; }
 .answer-status { color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
 .answer .md + .answer-status { margin-top: 8px; }
 @keyframes pulse { 50% { opacity: .45; } }

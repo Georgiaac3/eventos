@@ -32,7 +32,9 @@ HOW_TOOLS = """- The current event list is in the first message; call list_event
 - Rate the events you look at with rate_events; that orders their feed."""
 HOW_ASK = """- The current event list, with the start of each description, is in the first message; call list_events only if you need a different scope. Use get_event only when that isn't enough.
 - The list already marks every event that clashes with their calendar (CONFLICTS WITH CALENDAR), so you don't need check_calendar to recommend events: a question like "run clubs in Boston" needs no calendar check. Call check_calendar only when the question is about their schedule (e.g. "what can I do when I'm free Saturday?", "am I free Friday night?") or right before you sign them up. If it isn't among your tools, no calendar is connected: don't mention their calendar unless they ask.
-- They're waiting for your answer: use as few tools as you need, and call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn."""
+- They're waiting for your answer: use as few tools as you need, and call independent tools together in one turn (e.g. several get_event calls at once) rather than one per turn.
+- Write every event you recommend as a link to its id from the list: [Event title](event:<id>), e.g. [Fintech Night](event:luma:evt-abc123). Link each one once, and link nothing else: an event you mention only to rule it out, compare or explain (e.g. "Mexodus shows 12:00 AM, but that's a placeholder") is plain text. Use only ids from the list or the tools; never make one up, and never write the event's web address instead.
+- Under the chat is one set of event cards (with RSVP buttons). Every event you link is added to the cards (if it isn't one already), so link only events you're recommending. Cards are removed or replaced only when the user asks: if they reject the cards or ask for different or new options ("I don't like these", "show me something else"), call update_cards with action "replace" and the new events; if they reject specific events or cards ("I don't like the second card", "not the run club"), call update_cards with action "remove" and those events right away, without asking them to confirm; "the second card" means card 2 in the numbered list of cards shown. Don't call update_cards for any other follow-up."""
 HOW_WEB = """- The event list only covers events on their connected platforms. When it can't fully answer (they ask about clubs, groups, places or recurring things like run clubs, or only one or two events fit), use web_search to fill the gap, e.g. "run clubs Cambridge Somerville Boston". Skip it when their events already answer the question, and search before you start writing the answer.
 - Lead with what's in their events, then add what you found on the web under its own short heading. Link each web result as [Name](url), using a URL from the search results, and say when and where it meets if the results say."""
 HOW_ONE_CALL = """- Everything you need is in the first message: each event's details, whether it's hot, and whether it clashes with their calendar. You can't call tools; answer once, as JSON, and the app carries out your decisions.
@@ -71,12 +73,20 @@ How to work:
 - Finish with 1-3 plain sentences on what you did and why{' (' + verbs[3] + ')' if verbs[3] else ''}."""
 
 
-def user_message(state: dict[str, Any], trigger: str, request: str | None = None) -> str:
+def user_message(state: dict[str, Any], trigger: str, request: str | None = None, follow_up: bool = False,
+                 cards: list[str] | None = None) -> str:
     tz = state["profile"]["timezone"]
     sync = ", ".join(f"{r['platform']}: {r['count'] if r['ok'] else 'FAILED (' + str(r['error']) + ')'}"
                      for r in (state.get("lastSync") or {}).get("results", [])) or "none"
     if trigger == "ask":
-        task = (f'The user asks: "{request}"\nHelp them with your tools. If they ask you to sign them up, do it (scan restrictions '
+        earlier = ("This is a follow-up in an ongoing chat: the earlier questions and your answers are above. Use them to "
+                   "understand what they mean (e.g. \"the second one\", \"anything cheaper?\"), but check details against "
+                   "the current event list below, which is up to date.\n") if follow_up else ""
+        title = lambda i: state["events"].get(i, {}).get("title", "?")  # noqa: E731
+        shown = ("Event cards shown under the chat now, in order (card 1 is first):\n"
+                 + "\n".join(f"{n}. id={i} \"{title(i)}\"" for n, i in enumerate(cards, 1)) + "\n") if cards \
+            else ("No event cards are shown yet.\n" if follow_up else "")
+        task = (f'{earlier}{shown}The user asks: "{request}"\nHelp them with your tools. If they ask you to sign them up, do it (scan restrictions '
                 "don't apply to direct requests), but first check their calendar (if one is connected) and mention conflicts. "
                 "Answer them directly at the end.")
     else:

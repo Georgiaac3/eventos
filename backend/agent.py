@@ -159,8 +159,14 @@ TOOL_STATUS = {
 
 
 def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
-              on_event: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+              on_event: Callable[[dict[str, Any]], None] | None = None,
+              history: list[dict[str, str]] | None = None, cards: list[str] | None = None) -> dict[str, Any]:
     """trigger: 'scan' | 'digest' | 'ask'. Mutates state; returns the run record.
+
+    history (ask only): earlier turns of the same chat, [{"q": question, "a": answer}], oldest first. They go before
+    this question as plain user/assistant messages, so the agent can follow up on them ("sign me up for the second one").
+    cards (ask only): ids of the event cards now shown under the chat; the agent changes them only with update_cards,
+    and the change comes back as record["cards"] ({"action": "replace" | "remove", "event_ids": [...]}, or None).
 
     on_event (for streaming the answer to the page) receives, as they happen:
       {"type": "text", "text": "<next words>"}   the answer as Claude writes it
@@ -175,8 +181,14 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
     else:
         listing = (f"Hot events (list_events scope=hot):\n{run.t_list_events('hot', 30)}\n\n"
                    f"New events (list_events scope=unseen):\n{run.t_list_events('unseen', 60)}")
-    messages: list[Any] = [{"role": "user", "content": [
-        {"type": "text", "text": f"{user_message(state, trigger, request)}\n\n{listing}", "cache_control": {"type": "ephemeral"}}]}]
+    messages: list[Any] = []
+    for turn in history or []:
+        messages += [{"role": "user", "content": [{"type": "text", "text": turn["q"]}]},
+                     {"role": "assistant", "content": [{"type": "text", "text": turn["a"]}]}]
+    first = len(messages)  # this question, with the current event list; it keeps its cache marker
+    messages.append({"role": "user", "content": [
+        {"type": "text", "text": f"{user_message(state, trigger, request, follow_up=bool(history), cards=cards)}\n\n{listing}",
+         "cache_control": {"type": "ephemeral"}}]})
     tools = tools_for(trigger)
     if trigger == "ask" and not state["connections"]["calendars"]["icsUrls"]:
         tools = [t for t in tools if t["name"] != "check_calendar"]  # no calendar connected: nothing to check
@@ -214,7 +226,7 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
                 results.append({"type": "tool_result", "tool_use_id": u.id, "content": run.call(u.name, dict(u.input))})
             # Cache the conversation so far, so the next turn only processes what's new. Only the latest turn keeps a
             # marker (the API allows 4: tools+system, the first message, this one).
-            for m in messages[1:]:
+            for m in messages[first + 1:]:
                 if m["role"] == "user":
                     for b in m["content"]:
                         b.pop("cache_control", None)
@@ -224,5 +236,7 @@ def run_agent(state: dict[str, Any], trigger: str, request: str | None = None,
             record["summary"] = "Stopped after the maximum number of steps."
 
     _errors(record, loop)
+    if trigger == "ask":
+        record["cards"] = run.cards
     state["agentRuns"].insert(0, record)
     return record
