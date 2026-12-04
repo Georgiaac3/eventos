@@ -173,8 +173,26 @@ resumes = Table(
     _ts("uploaded_at", nullable=False, server_default=func.now()),
 )
 
+# People: follower → followee. Requests start "pending"; the followee accepts ("accepted") or declines (row deleted).
+# Accepted followers see the events the followee is going to, except those in hidden_attendance.
+follows = Table(
+    "follows", metadata,
+    Column("follower_id", UUID(as_uuid=False), ForeignKey("profiles.user_id", ondelete="CASCADE"), primary_key=True),
+    Column("followee_id", UUID(as_uuid=False), ForeignKey("profiles.user_id", ondelete="CASCADE"), primary_key=True),
+    Column("status", Text, nullable=False),                               # pending | accepted
+    _ts("at", nullable=False, server_default=func.now()),
+    Index("ix_follows_followee", "followee_id"),
+)
+
+hidden_attendance = Table(
+    "hidden_attendance", metadata,
+    _user_fk(),
+    Column("event_id", Text, primary_key=True),                           # "hide me from this event's list"; no FK, like dismissals
+    _ts("at", nullable=False, server_default=func.now()),
+)
+
 USER_TABLES = [profiles, events, event_snapshots, event_scores, signups, dismissals, notifications, digests,
-               agent_runs, agent_notes, calendar_entries, resumes]
+               agent_runs, agent_notes, calendar_entries, resumes, follows, hidden_attendance]
 
 
 def sqlalchemy_url(url: str) -> str:

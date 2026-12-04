@@ -208,7 +208,45 @@ export interface AppState {
   plans: { event: EventItem; signup: Signup }[];
   agentAvailable: boolean;
   signupMode: "dry-run" | "live";
+  /** Event id → people you follow who are going. */
+  friendsGoing: Record<string, Friend[]>;
+  /** Follow requests waiting for your answer. */
+  followRequests: number;
+  /** Events you're going to that people who follow you don't see. */
+  hiddenFromFollowers: string[];
 }
+
+/** Someone on Eventos, and how you're connected: `following` is your request to them, `followsMe` theirs to you. */
+export interface Person {
+  id: string;
+  name: string;
+  program: string;
+  following: "pending" | "accepted" | null;
+  followsMe: "pending" | "accepted" | null;
+}
+
+export interface Friend {
+  id: string;
+  name: string;
+}
+
+export interface People {
+  requests: Person[];
+  following: (Person & { eventCount: number; next: { id: string; title: string; start: string } | null })[];
+  followers: Person[];
+  /** People you might want to follow, best first, with why ("Followed by Bea", "Also in MBA"…). */
+  suggested: (Person & { why: string })[];
+}
+
+/** Someone's profile page. `events` is null when you can't see them (you don't follow them yet). */
+export interface PersonProfile extends Person {
+  me: boolean;
+  followers: number;
+  followingCount: number;
+  events: EventItem[] | null;
+}
+
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Someone";
 
 export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
   const token = await accessToken();
@@ -274,6 +312,9 @@ export async function scan(): Promise<void> {
   const r = await api<{ agentPending?: boolean }>("scan", {});
   if (r.agentPending) startReview();
 }
+
+/** Longest question the agent reads; post_ask in backend/app.py cuts anything longer. */
+export const ASK_MAX = 1000;
 
 /** One line of the streamed "Ask" answer (see post_ask in backend/app.py). */
 export type AskEvent =

@@ -2,10 +2,17 @@
 
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { categoryLabels, type FeedItem, PLATFORM, type Signup, api, programsLabel, when } from "@/lib/api";
+import { FriendsGoing } from "@/components/People";
+import { categoryLabels, type FeedItem, type Friend, PLATFORM, type Signup, api, programsLabel, when } from "@/lib/api";
 
-/** One event as a box: cover picture (or a colored poster with the title), date, title, place, price, one action. */
-export function EventCard({ item, signup, tz, onChange }: { item: FeedItem; signup?: Signup; tz: string; onChange: () => void }) {
+/**
+ * One event as a box: cover picture (or a colored poster with the title), date, title, place, price, one action.
+ * friends: people you follow who are going. hidden: you hid yourself from this event for your followers.
+ * external: an event that isn't in your own feed (seen on someone's People list), so only a link to it.
+ */
+export function EventCard({ item, signup, tz, onChange, friends, hidden, external }: {
+  item: FeedItem; signup?: Signup; tz: string; onChange: () => void; friends?: Friend[]; hidden?: boolean; external?: boolean;
+}) {
   const { event: ev, hot } = item;
   const w = when(ev.start, tz);
   const [busy, setBusy] = useState(false);
@@ -48,7 +55,9 @@ export function EventCard({ item, signup, tz, onChange }: { item: FeedItem; sign
     : item.conflict ? <span className="tag warn">Calendar clash</span>
     : null;
   const cats = categoryLabels(ev.categories);
-  const canHide = !signup;
+  const canHide = !signup && !external;
+  // What your followers see: events you're going to or RSVP'd to (keep in sync with SHARED_STATUSES in backend/social.py).
+  const shared = signup?.status === "confirmed" || signup?.status === "needs_action";
 
   return (
     <article className="card">
@@ -86,14 +95,24 @@ export function EventCard({ item, signup, tz, onChange }: { item: FeedItem; sign
           {programsLabel(item.programs) && <span className="audience">{programsLabel(item.programs)}</span>}
           {ev.host && <span className="host">{ev.host}</span>}
         </div>
+        {friends && <FriendsGoing friends={friends} />}
         {item.reason && <div className="why">{item.reason}</div>}
         {cats.length > 0 && <div className="cats">{cats.slice(0, 3).join(" · ")}</div>}
+        {shared && !external && (
+          <button className="text sm visibility" disabled={busy} onClick={() => post({ hidden: !hidden }, "people/hide")}
+                  title={hidden ? "People who follow you don't see you're going" : "People who follow you see you're going"}>
+            {hidden ? "Hidden from followers · Show me" : "Followers see you're going · Hide me"}
+          </button>
+        )}
         {err && <div className="err">{err}</div>}
 
         <div className="card-foot">
           <span className="price">{ev.price ?? ""}</span>
           <span className="card-actions">
-            {!signup && !ev.soldOut && (
+            {external && !signup && (
+              <a className="pill sm ghost" href={ev.url} target="_blank" rel="noreferrer">Open ↗</a>
+            )}
+            {!signup && !ev.soldOut && !external && (
               <button className="pill sm" disabled={busy} onClick={rsvp}>
                 {busy ? "…" : item.canAutoSignup ? "Sign up" : "RSVP ↗"}
               </button>

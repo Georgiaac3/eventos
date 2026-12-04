@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { EventCard } from "@/components/EventCard";
 import { Markdown } from "@/components/Markdown";
 import {
-  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, addDays, ago, api, askStream,
+  CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, ASK_MAX, addDays, ago, api, askStream,
   dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
 import { balanceMix } from "@/lib/mix";
@@ -154,12 +154,18 @@ export default function Home() {
         )}
       </p>
 
-      {state.agentAvailable && (
+      {state.agentAvailable && (<>
         <form className="ask" onSubmit={ask}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={asking} placeholder="Ask anything — “something fun Saturday night?”" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} disabled={asking} maxLength={ASK_MAX} aria-describedby="ask-count"
+                 placeholder="Ask anything — “something fun Saturday night?”" />
           {q.trim() && <button className="pill sm" disabled={asking}>{asking ? "Thinking…" : "Ask"}</button>}
         </form>
-      )}
+        {q.length > 0 && (
+          <div id="ask-count" className={`ask-count small ${q.length >= ASK_MAX ? "warn" : "faint"}`} aria-live="polite">
+            {q.length >= ASK_MAX ? `Limit reached: ${ASK_MAX} characters` : `${q.length} / ${ASK_MAX} characters`}
+          </div>
+        )}
+      </>)}
       {answer && (
         <div className={`answer ${answer.error ? "err" : ""}`}>
           {answer.error ? answer.text : (
@@ -176,7 +182,7 @@ export default function Home() {
         <section className="callout">
           <div className="callout-title">I saved you {held.length === 1 ? "a spot" : `${held.length} spots`}. Still going?</div>
           <div className="cards">
-            {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+            {held.map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} friends={state.friendsGoing?.[r.event.id]} hidden={state.hiddenFromFollowers?.includes(r.event.id)} />)}
           </div>
         </section>
       )}
@@ -274,7 +280,7 @@ export default function Home() {
       {items.length > 0 ? (
         <>
           <div className="cards">
-            {items.slice(0, shown).map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} />)}
+            {items.slice(0, shown).map((r) => <EventCard key={r.event.id} item={r} signup={su[r.event.id]} tz={tz} onChange={refresh} friends={state.friendsGoing?.[r.event.id]} hidden={state.hiddenFromFollowers?.includes(r.event.id)} />)}
           </div>
           {items.length > shown && (
             <button className="more" onClick={() => setShown(shown + PAGE)}>Show more <span className="faint">({items.length - shown} more)</span></button>

@@ -21,12 +21,14 @@ async function startOver() {
 const LINKS = [
   ["/", "For you", ["/"]],
   ["/calendar", "Calendar", ["/calendar"]],
+  ["/people", "People", ["/people"]],
   ["/sources", "Settings", ["/sources", "/onboarding", "/activity"]],
 ] as const;
 
 export function Nav() {
   const path = usePathname();
   const [email, setEmail] = useState<string | null>(null);
+  const requests = useFollowRequests(path);
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null));
@@ -48,6 +50,7 @@ export function Nav() {
       {LINKS.map(([href, label, match]) => (
         <Link key={href} href={href} className={`link ${(match as readonly string[]).includes(path) ? "active" : ""}`}>
           {label}
+          {href === "/people" && requests > 0 && <span className="badge" aria-label={`${requests} follow requests`}>{requests}</span>}
         </Link>
       ))}
       {email && <button className="link" title={email} onClick={signOut}>Sign out</button>}
@@ -55,6 +58,23 @@ export function Nav() {
       <ThemeToggle />
     </nav>
   );
+}
+
+/** Follow requests waiting for an answer, rechecked on each page change (and when the People page changes them). */
+function useFollowRequests(path: string): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (path === "/login" || path === "/privacy") return;
+    let live = true;
+    const check = () => api<{ count: number }>("people/requests").then((r) => live && setN(r.count)).catch(() => {});
+    check();
+    window.addEventListener("eventos:people", check);
+    return () => {
+      live = false;
+      window.removeEventListener("eventos:people", check);
+    };
+  }, [path]);
+  return n;
 }
 
 /** Tabs at the top of the settings pages. */
