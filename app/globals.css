@@ -429,11 +429,19 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 .cal-title { font-size: 17px; font-weight: 600; margin-left: 8px; }
 .icon { width: 30px; height: 30px; justify-content: center; border-radius: 50%; font-size: 20px; color: var(--muted); }
 .icon:hover { background: var(--hover); color: var(--ink); }
-.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.sw.mine { background: var(--cal-mine); }
-.sw.plan { background: var(--accent); }
+.legend { display: flex; gap: 6px; font-size: 13px; color: var(--muted); }
+/* Calendar on/off: a colored checkbox, filled when shown, like Apple Calendar's sidebar. */
+.cal-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px; cursor: pointer; user-select: none; }
+.cal-toggle:hover { background: var(--hover); }
+.cal-toggle.on { color: var(--ink); }
+.cal-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.cal-toggle .sw { width: 14px; height: 14px; border-radius: 4px; display: inline-grid; place-items: center; box-sizing: border-box;
+  border: 2px solid var(--c); background: transparent; transition: background .15s; }
+.cal-toggle.on .sw { background: var(--c); }
+.cal-toggle.on .sw::after { content: ""; width: 3px; height: 7px; margin-top: -2px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.cal-toggle input:focus-visible + .sw { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cal-toggle.mine { --c: var(--cal-mine); }
+.cal-toggle.plan { --c: var(--accent); }
 .cal-empty { font-size: 13px; color: var(--muted); padding: 10px 14px; border-radius: 10px; background: var(--hover); margin-bottom: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .cal-frame { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
 .cal-head, .cal-allday, .cal-grid { display: grid; }
@@ -465,14 +473,40 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px colo
 .ev:hover { filter: brightness(.97); }
 .now { position: absolute; left: -1px; right: 0; border-top: 2px solid var(--accent); z-index: 2; pointer-events: none; }
 .now::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.ev-sheet { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); z-index: 20;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px 44px 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.18); animation: fade .2s ease both; }
-.ev-sheet .close { position: absolute; top: 10px; right: 10px; }
+/* Event details: a popover like Apple Calendar's. Frosted panel, an arrow at the event, stacked rounded sections. */
+.ev-pop { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  box-shadow: 0 18px 50px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.08); animation: pop .14s ease-out both; }
+.ev-pop.side-right { transform-origin: left center; }
+.ev-pop.side-left { transform-origin: right center; }
+.ev-pop.sheet { left: 12px; right: 12px; bottom: 12px; animation: fade .2s ease both; }
+.pop-arrow { position: absolute; width: 14px; height: 14px; margin-top: -7px; background: inherit; border: inherit; border-radius: 2px;
+  backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 92%, transparent); }
+.side-right .pop-arrow { left: -8px; border-right: 0; border-top: 0; transform: rotate(45deg); }
+.side-left .pop-arrow { right: -8px; border-left: 0; border-bottom: 0; transform: rotate(45deg); }
+.pop-box { position: relative; border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.pop-box hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); margin: 10px 0; }
+.pop-title-row { display: flex; align-items: flex-start; gap: 12px; }
+.pop-title { flex: 1; font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--ink); text-decoration: none; }
+a.pop-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pop-dot { flex: none; width: 14px; height: 14px; margin-top: 4px; border-radius: 50%; background: var(--pc, var(--accent)); }
+.ev-pop.mine .pop-dot { background: var(--cal-mine); }
+.pop-line { font-size: 14px; line-height: 1.45; display: flex; flex-wrap: wrap; gap: 0 14px; }
+.pop-line + .pop-line { margin-top: 4px; }
+.pop-line.muted { color: var(--muted); font-size: 13px; }
+.pop-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 14px; }
+.pop-actions a { color: var(--ink); font-weight: 500; text-decoration: none; }
+.pop-actions a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pop-actions .danger-text { color: var(--accent); font-size: 14px; padding: 0; }
+.pop-actions .danger-text:hover { text-decoration: underline; text-underline-offset: 3px; }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ev-pop { animation: none; } }
 .sheet-title { font-size: 16px; font-weight: 600; margin: 4px 0 4px; line-height: 1.35; }
 .sheet-actions { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 :root { --cal-mine: #7b8794; --cal-mine-bg: #eef0f3; }
 :root[data-theme="dark"] { --cal-mine: #a1927c; --cal-mine-bg: #2a231c; }
-@media (max-width: 640px) { .legend { display: none; } .cal-scroll { max-height: 520px; } }
+@media (max-width: 640px) { .cal-scroll { max-height: 520px; } }
 @media (max-width: 640px) { .cal-title { font-size: 14px; margin-left: 4px; } .cal-nav { gap: 2px; } }
 
 /* ── confirm dialog (components/ConfirmDialog.tsx) ── */

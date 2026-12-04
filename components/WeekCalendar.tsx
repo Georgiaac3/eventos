@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type EventItem, PLATFORM, type Signup } from "@/lib/api";
 
 export interface CalEntry {
@@ -16,6 +17,9 @@ export interface CalEntry {
 }
 
 const HOUR = 46; // px per hour
+const POP_W = 340; // popover width
+const SHOW_KEY = "eventos:calendars"; // which calendars are shown, remembered in this browser
+type Source = CalEntry["source"];
 const STATUS: Record<string, string> = { confirmed: "Going", held: "Spot saved", needs_action: "RSVP pending" };
 
 /** Wall-clock parts of an instant in a time zone. */
@@ -69,8 +73,27 @@ export function WeekCalendar({
   const [now, setNow] = useState(() => new Date());
   const today = parts(now, tz).key;
   const [anchor, setAnchor] = useState(today);
-  const [selected, setSelected] = useState<CalEntry | null>(null);
+  // The event whose details are open, and where it was clicked (the popover opens beside it).
+  const [selected, setSelected] = useState<{ entry: CalEntry; at: DOMRect; side: "left" | "right" } | null>(null);
+  const [show, setShow] = useState<Record<Source, boolean>>({ mine: true, plan: true });
   const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SHOW_KEY) ?? "null");
+      if (saved) setShow({ mine: saved.mine !== false, plan: saved.plan !== false });
+    } catch { /* ignore a broken value */ }
+  }, []);
+  function toggle(src: Source) {
+    const next = { ...show, [src]: !show[src] };
+    setShow(next);
+    localStorage.setItem(SHOW_KEY, JSON.stringify(next));
+    if (selected && selected.entry.source === src) setSelected(null);
+  }
+  // Like Apple Calendar: the popover opens to the right of the event, or to its left late in the week (the last
+  // three days shown), so it never covers the end of the week or runs off the screen.
+  const open = (entry: CalEntry, el: HTMLElement, day: number) =>
+    setSelected({ entry, at: el.getBoundingClientRect(), side: day >= nDays - 3 && nDays > 3 ? "left" : "right" });
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 640px)");
@@ -89,7 +112,7 @@ export function WeekCalendar({
   // Bucket entries into days (timed events split at midnight; all-day events span their dates).
   const timed = new Map<string, { s: number; e: number; entry: CalEntry }[]>();
   const allDay = new Map<string, CalEntry[]>();
-  for (const en of entries) {
+  for (const en of entries.filter((x) => show[x.source])) {
     const s = new Date(en.start), e = new Date(en.end);
     if (en.allDay) {
       // DTEND of an all-day event is exclusive (midnight after the last day).
@@ -147,9 +170,16 @@ export function WeekCalendar({
           <button className="icon" aria-label="Next" onClick={() => setAnchor(addDays(anchor, nDays))}>›</button>
           <span className="cal-title">{title}</span>
         </div>
-        <div className="legend">
-          <span><i className="sw mine" />Your calendar</span>
-          <span><i className="sw plan" />Eventos</span>
+        {/* Show or hide each calendar, like the checkboxes in Apple Calendar's sidebar. */}
+        <div className="legend" role="group" aria-label="Calendars">
+          <label className={`cal-toggle mine ${show.mine ? "on" : ""}`}>
+            <input type="checkbox" checked={show.mine} onChange={() => toggle("mine")} />
+            <i className="sw" aria-hidden="true" />Your calendar
+          </label>
+          <label className={`cal-toggle plan ${show.plan ? "on" : ""}`}>
+            <input type="checkbox" checked={show.plan} onChange={() => toggle("plan")} />
+            <i className="sw" aria-hidden="true" />Eventos
+          </label>
         </div>
       </div>
 
@@ -174,10 +204,10 @@ export function WeekCalendar({
         {hasAllDay && (
           <div className="cal-allday" style={{ gridTemplateColumns: `52px repeat(${nDays}, 1fr)` }}>
             <div className="gutter-label">all-day</div>
-            {days.map((d) => (
+            {days.map((d, di) => (
               <div key={d} className="ad-cell">
                 {(allDay.get(d) ?? []).map((en) => (
-                  <button key={en.id + d} className={chip(en)} onClick={() => setSelected(en)}>{en.title}</button>
+                  <button key={en.id + d} className={chip(en)} onClick={(e) => open(en, e.currentTarget, di)}>{en.title}</button>
                 ))}
               </div>
             ))}
@@ -193,7 +223,7 @@ export function WeekCalendar({
                 </div>
               ))}
             </div>
-            {days.map((d) => (
+            {days.map((d, di) => (
               <div key={d} className={`col ${d === today ? "today" : ""}`}>
                 {hours.map((h) => <div key={h} className="hline" style={{ top: (h - startH) * HOUR }} />)}
                 {layout(timed.get(d) ?? []).map(({ entry: en, s, e, col, cols }) => {
@@ -204,7 +234,7 @@ export function WeekCalendar({
                       key={en.id + d}
                       className={chip(en)}
                       style={{ top, height, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}
-                      onClick={() => setSelected(en)}
+                      onClick={(e) => open(en, e.currentTarget, di)}
                       title={en.title}
                     >
                       <span className="ev-title">{en.title}</span>
@@ -222,32 +252,101 @@ export function WeekCalendar({
       </div>
 
       {selected && (
-        <div className="ev-sheet" role="dialog" aria-label={selected.title}>
-          <button className="x close" aria-label="Close" onClick={() => setSelected(null)}>×</button>
-          <div className="origin">
-            {selected.source === "plan"
-              ? <><span className={`plat plat-${selected.event!.platform}`}>{PLATFORM[selected.event!.platform]}</span>
-                  <span className={`tag ${selected.signup?.status === "confirmed" ? "good" : "hot"}`}>{STATUS[selected.signup!.status]}</span></>
-              : <span className="tag">Your calendar</span>}
-          </div>
-          <div className="sheet-title">{selected.title}</div>
-          <div className="meta">
-            {selected.allDay
-              ? fmt(parts(new Date(selected.start), tz).key, { weekday: "long", month: "long", day: "numeric" }) + " · all day"
-              : `${new Date(selected.start).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: tz })} · ${timeLabel(selected.start, tz)} – ${timeLabel(selected.end, tz)}`}
-          </div>
-          {selected.location && <div className="meta">{selected.location}</div>}
-          {selected.event?.host && <div className="meta">Hosted by {selected.event.host}</div>}
-          {selected.source === "plan" && (
-            <div className="sheet-actions">
-              <a className="pill sm" href={selected.signup?.actionUrl ?? selected.event!.url} target="_blank" rel="noreferrer">
-                {selected.signup?.status === "needs_action" ? "Finish RSVP ↗" : "Open event ↗"}
-              </a>
-              <button className="text sm" onClick={() => { onRemove(selected.event!.id); setSelected(null); }}>Remove from my plans</button>
-            </div>
-          )}
-        </div>
+        <EventPopover entry={selected.entry} at={selected.at} side={selected.side} tz={tz} narrow={narrow} onClose={() => setSelected(null)}
+                      onRemove={(id) => { onRemove(id); setSelected(null); }} />
       )}
     </div>
+  );
+}
+
+/**
+ * The details of one event in a popover like Apple Calendar's: an arrow pointing at the event, and stacked rounded
+ * sections (title and place, date and time, host, actions). Beside the event (side), kept on screen; on phones, a sheet
+ * at the bottom. Closes on ×, Escape, a click elsewhere, or scrolling.
+ */
+function EventPopover({ entry, at, side, tz, narrow, onClose, onRemove }: {
+  entry: CalEntry; at: DOMRect; side: "left" | "right"; tz: string; narrow: boolean; onClose: () => void; onRemove: (eventId: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; arrow: number; side: "left" | "right" } | null>(null);
+
+  useLayoutEffect(() => {
+    if (narrow || !ref.current) return;
+    const gap = 12, margin = 12, vw = window.innerWidth, vh = window.innerHeight;
+    const h = ref.current.offsetHeight;
+    // The preferred side, unless there's no room there.
+    let s = side;
+    if (s === "right" && at.right + gap + POP_W > vw - margin) s = "left";
+    if (s === "left" && at.left - gap - POP_W < margin) s = "right";
+    const left = s === "right" ? at.right + gap : at.left - gap - POP_W;
+    const mid = at.top + Math.min(at.height, 120) / 2; // point at the top part of tall events
+    const top = Math.min(Math.max(margin, mid - h / 2), vh - h - margin);
+    setPos({ left, top, arrow: Math.min(Math.max(22, mid - top), h - 22), side: s });
+  }, [at, side, narrow, entry]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const down = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const scroll = () => onClose();
+    document.addEventListener("keydown", key);
+    // Wait a tick so the click that opened it doesn't close it.
+    const t = setTimeout(() => document.addEventListener("pointerdown", down), 0);
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", scroll);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("pointerdown", down);
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", scroll);
+    };
+  }, [onClose]);
+
+  const ev = entry.event;
+  const url = ev ? entry.signup?.actionUrl ?? ev.url : null;
+  const day = entry.allDay
+    ? fmt(parts(new Date(entry.start), tz).key, { weekday: "short", month: "short", day: "numeric", year: "numeric" })
+    : new Date(entry.start).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: tz });
+  const time = entry.allDay ? "All day" : `${timeLabel(entry.start, tz)} – ${timeLabel(entry.end, tz)}`;
+  const style: React.CSSProperties = narrow ? {} : pos ? { left: pos.left, top: pos.top, width: POP_W } : { visibility: "hidden", width: POP_W, left: 0, top: 0 };
+
+  // Rendered into <body>: the page fades in with a transform animation, and an ancestor with a transform makes
+  // position: fixed relative to it instead of the window, which pushed the popover away from the event.
+  return createPortal(
+    <div ref={ref} className={`ev-pop ${narrow ? "sheet" : `side-${pos?.side ?? side}`} ${ev ? `plat-${ev.platform}` : "mine"}`}
+         style={style} role="dialog" aria-label={entry.title}>
+      {!narrow && pos && <span className="pop-arrow" style={{ top: pos.arrow }} aria-hidden="true" />}
+
+      <section className="pop-box">
+        <div className="pop-title-row">
+          {url
+            ? <a className="pop-title" href={url} target="_blank" rel="noreferrer" title={entry.signup?.status === "needs_action" ? "Finish your RSVP on the event's page" : "Open the event's page"}>{entry.title}</a>
+            : <span className="pop-title">{entry.title}</span>}
+          <span className="pop-dot" aria-hidden="true" />
+        </div>
+        {entry.location && <><hr /><div className="pop-line">{entry.location}</div></>}
+      </section>
+
+      <section className="pop-box">
+        <div className="pop-line"><span>{day}</span><span className="pop-time">{time}</span></div>
+        {entry.source === "plan" && (
+          <div className="pop-line muted">
+            {STATUS[entry.signup!.status]} · {PLATFORM[ev!.platform]}
+          </div>
+        )}
+        {entry.source === "mine" && <div className="pop-line muted">Your calendar</div>}
+      </section>
+
+      {ev?.host && <section className="pop-box"><div className="pop-line">Hosted by {ev.host}</div></section>}
+
+      {entry.source === "plan" && (
+        <section className="pop-box pop-actions">
+          <button className="danger-text" onClick={() => onRemove(ev!.id)}>Remove from my plans</button>
+        </section>
+      )}
+    </div>,
+    document.body,
   );
 }
