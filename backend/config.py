@@ -33,6 +33,10 @@ AGENT_FAST_MODEL = env("AGENT_FAST_MODEL", "claude-sonnet-5-5")
 RESUME_MODEL = env("RESUME_MODEL", "claude-haiku-5-5")  # reads the uploaded resume once, on upload
 # Server-side refusal fallbacks (beta). Turn off if your gateway rejects beta headers.
 ANTHROPIC_FALLBACKS = env("ANTHROPIC_FALLBACKS", "on").lower() not in ("0", "off", "false", "no")
+# Google results via SerpApi (serpapi.com; free plan: 250 searches a month), so "Ask" can search the web when the synced
+# events can't answer. Empty = no web search. (A tool our backend runs: Anthropic's server-side web search doesn't pass
+# through Parley, which wants an input_schema on every tool.)
+SERPAPI_API_KEY = env("SERPAPI_API_KEY")
 
 SIGNUP_MODE = "live" if env("SIGNUP_MODE") == "live" else "dry-run"
 CRON_SECRET = env("CRON_SECRET")

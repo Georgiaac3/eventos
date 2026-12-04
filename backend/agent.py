@@ -154,6 +154,7 @@ TOOL_STATUS = {
     "list_events": "Looking through events…", "get_event": "Reading the event details…",
     "check_calendar": "Checking your calendar…", "rate_events": "Rating events for you…", "sign_up": "Signing you up…",
     "notify": "Sending an alert…", "send_digest": "Putting your digest together…", "remember": "Noting that for next time…",
+    "web_search": "Searching Google…",
 }
 
 

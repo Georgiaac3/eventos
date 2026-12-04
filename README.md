@@ -90,10 +90,11 @@ Code syncs the platforms and computes hotness. Claude decides what to do, using 
 | `notify` | Immediate alert (in-app, email, webhook) | No repeats per event, ≤3 per run |
 | `send_digest` | The Mon/Thu digest | Digest runs only, ≤ your digest size, never repeats |
 | `remember` | Notes on your preferences, learned from what you keep, release and dismiss | Shown under Activity |
+| `web_search` | Google results (via SerpApi) for what your events can't answer: clubs, groups, recurring meetups | "Ask" only, and only with `SERPAPI_API_KEY` set |
 
 It runs on every scan, every digest, and whenever you use **Ask your agent**. Without an API key (or if a run fails) simple rules take over.
 
-The loop calls the Messages API directly (not the SDK's beta tool runner) so it works through gateways. If your gateway rejects beta headers, set `ANTHROPIC_FALLBACKS=off`.
+The loop calls the Messages API directly (not the SDK's beta tool runner) so it works through gateways. If your gateway rejects beta headers, set `ANTHROPIC_FALLBACKS=off`. For the same reason web search is a tool the backend runs (SerpApi) rather than Anthropic's server-side one, which Parley rejects.
 
 ## Code map
 
