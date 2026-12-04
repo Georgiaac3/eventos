@@ -173,10 +173,9 @@ export default function Sources() {
         {err && <span className="err">{err}</span>}
       </div>
 
-      {(!state.agentAvailable || state.signupMode === "dry-run") && (
+      {!state.agentAvailable && (
         <div className="sysnote">
-          {!state.agentAvailable && <p><b>Agent off.</b> Set ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL to turn on ranking and “Ask”. Simple rules are used until then.</p>}
-          {state.signupMode === "dry-run" && <p><b>Test mode.</b> Sign-ups are recorded here but not sent. Set SIGNUP_MODE=live to register for real.</p>}
+          <p><b>Agent off.</b> Set ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL to turn on ranking and “Ask”. Simple rules are used until then.</p>
         </div>
       )}
     </main>
