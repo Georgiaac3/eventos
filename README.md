@@ -140,6 +140,17 @@ count of requests waiting. Tables: `follows` and `hidden_attendance`.
   Google can only subscribe once the app is deployed (it fetches from its own servers).
 - **Your calendar → clash checks:** paste Google / iCloud / Canvas iCal links on the Calendar page.
 
+## Tests
+
+`npm test` runs the pytest suite in `tests/` (install it once with `uv pip install -r requirements-dev.txt`).
+
+**Held-out set** (`tests/heldout/`): 12 real events picked at random from listings never used while building or tuning
+the app, frozen in `events.json`. A person labels them in `labels.csv` (instructions in `LABELING.md`); the tests check
+the app against those labels: professional vs personal, food provided, categories, which Sloan programs may attend,
+hidden listings, and relevance order. Unlabeled cells are skipped. `HELDOUT_LIVE=1 npm test` re-tags the events with the
+AI first. **Don't tune the code to these cases**: fix failures using other examples, and use this set only to measure.
+Relevance checks need the labeler's `profile.local.json` (kept out of git).
+
 ## Deploy on Vercel
 
 1. Import the repo. Vercel builds Next.js and the Python function `api/index.py` (routing in `vercel.json`).

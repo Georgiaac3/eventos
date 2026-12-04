@@ -40,3 +40,6 @@ yarn-error.log*
 
 # Old local virtualenvs
 .venv*/
+
+# Held-out tests: the labeler's profile (interests, resume keywords) stays on their machine
+tests/heldout/profile.local.json
