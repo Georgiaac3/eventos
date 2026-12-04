@@ -597,3 +597,18 @@ a.pop-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .suggest-link .avatar { margin-bottom: 6px; }
 .suggest-link .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .suggest-link:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── price filter: two-handle slider ── */
+.price-range { display: flex; align-items: center; gap: 16px; margin: 8px 0 4px; max-width: 460px; }
+.price-label { font-size: 13px; color: var(--ink); white-space: nowrap; min-width: 92px; font-variant-numeric: tabular-nums; }
+.dual { position: relative; flex: 1; height: 18px; }
+/* The track, drawn once behind both inputs; the dark part is the chosen range. */
+.dual::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 8px; transform: translateY(-50%); box-sizing: border-box;
+  border-radius: 999px; border: 1.5px solid var(--faint);
+  background: linear-gradient(to right, var(--track-bg) var(--lo), var(--ink) var(--lo), var(--ink) var(--hi), var(--track-bg) var(--hi)); }
+.dual input[type="range"] { position: absolute; inset: 0; pointer-events: none; background: transparent; }
+.dual input[type="range"]::-webkit-slider-runnable-track { background: transparent; border-color: transparent; }
+.dual input[type="range"]::-moz-range-track { background: transparent; border-color: transparent; }
+.dual input[type="range"]::-moz-range-progress { background: transparent; }
+.dual input[type="range"]::-webkit-slider-thumb { pointer-events: auto; position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--bg); }
+.dual input[type="range"]::-moz-range-thumb { pointer-events: auto; box-shadow: 0 0 0 2px var(--bg); }

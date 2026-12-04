@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import ProgrammingError
 
-from . import config, social, store
+from . import config, resume, social, store
 from .auth import User, current_user
 from .agent import run_agent, run_scan
 from .pipeline import digest_by_rules, push_notification, ranked, run_rules, sign_up, sync_all, tag_events

@@ -9,7 +9,9 @@ import {
   CATEGORIES, CATEGORY_EMOJI, CATEGORY_GROUPS, type Category, type FeedItem, PLATFORM, type Platform, ASK_MAX, type AskTurn, addDays, ago, api, askStream,
   dayKey, scan, useAppState, useReviewing,
 } from "@/lib/api";
+import { PriceRange } from "@/components/PriceRange";
 import { balanceMix } from "@/lib/mix";
+import { PRICE_MAX, type PriceFilter, matchesPrice, money } from "@/lib/price";
 import { isActive, parseQuery, searchFeed } from "@/lib/search";
 import { useTypewriter } from "@/lib/useTypewriter";
 function greeting(tz: string) {
@@ -43,6 +45,7 @@ export default function Home() {
   const [range, setRange] = useState<DateRange>("any");
   const [from, setFrom] = useState(""); // "Other…" range, as yyyy-mm-dd; empty = open-ended
   const [to, setTo] = useState("");
+  const [price, setPrice] = useState<PriceFilter>({ mode: "any" });
   const [showOther, setShowOther] = useState(false); // also show events limited to other Sloan programs
   const [q, setQ] = useState("");
   const [search, setSearch] = useState(""); // title search across all tabs (separate from the Ask box)
@@ -159,7 +162,8 @@ export default function Home() {
     const d = dayKey(new Date(r.event.start), tz);
     return (!a || d >= a) && (!b || d <= b);
   };
-  const byDate = byPlat.filter((r) => inRange(r, range));
+  const inDates = byPlat.filter((r) => inRange(r, range));
+  const byDate = inDates.filter((r) => matchesPrice(r.event.price, price)); // dates, then price
   const pickRange = (k: DateRange) => {
     if (k === "other" && !from && !to) setFrom(addDays(sunday, 8)); // start where "Next week" ends; open-ended
     setRange(k);
@@ -175,7 +179,9 @@ export default function Home() {
   // For you without category chips follows the professional/personal mix on average (a picked category is already one kind).
   const items = tab === "foryou" && !searching && cats.length === 0 ? balanceMix(filtered, state.profile.professionalMix) : filtered;
   const toggleCat = (c: Category) => { setCats(cats.includes(c) ? cats.filter((x) => x !== c) : [...cats, c]); setShown(FIRST); };
-  const clearFilters = () => { setCats([]); setRange("any"); setShown(FIRST); };
+  const clearFilters = () => { setCats([]); setRange("any"); setPrice({ mode: "any" }); setShown(FIRST); };
+  const pickPrice = (f: PriceFilter) => { setPrice(f); setShown(FIRST); };
+  const priceCount = (f: PriceFilter) => inDates.filter((r) => matchesPrice(r.event.price, f)).length;
   const failed = state.lastSync?.results.filter((r) => !r.ok) ?? [];
   const first = state.profile.name.split(" ")[0];
 
@@ -385,6 +391,26 @@ export default function Home() {
         </div>
       )}
 
+      {inDates.length > 0 && (
+        <div className="filters" role="group" aria-label="Filter by price">
+          <button aria-pressed={price.mode === "any"} className={`chip sm ${price.mode === "any" ? "on" : ""}`} onClick={() => pickPrice({ mode: "any" })}>
+            Any price
+          </button>
+          <button aria-pressed={price.mode === "free"} className={`chip sm ${price.mode === "free" ? "on" : ""}`} onClick={() => pickPrice({ mode: "free" })}
+                  title="Free events, events with a free ticket, and events that list no price (most campus events)">
+            Free<span className="n">{priceCount({ mode: "free" })}</span>
+          </button>
+          <button aria-pressed={price.mode === "range"} className={`chip sm ${price.mode === "range" ? "on" : ""}`}
+                  onClick={() => pickPrice(price.mode === "range" ? price : { mode: "range", min: 0, max: PRICE_MAX })}>
+            {price.mode === "range" ? `${money(price.min)} – ${money(price.max)}` : "Price range…"}
+            {price.mode === "range" && <span className="n">{byDate.length}</span>}
+          </button>
+        </div>
+      )}
+      {price.mode === "range" && (
+        <PriceRange min={price.min} max={price.max} onChange={(min, max) => pickPrice({ mode: "range", min, max })} />
+      )}
+
       {(catChips.length > 0 || cats.length > 0) && (
         <div className="filters">
           <button className={`chip sm ${cats.length > 0 ? "on" : ""}`} aria-expanded={showCats} aria-controls="cat-groups" onClick={() => setShowCats(!showCats)}>
@@ -428,7 +454,7 @@ export default function Home() {
         </>
       ) : (
         <p className="empty">
-          {(cats.length > 0 || range !== "any") && byPlat.length > 0 ? <>Nothing here matches those filters. <button className="link u" onClick={clearFilters}>Clear filters</button></>
+          {(cats.length > 0 || range !== "any" || price.mode !== "any") && byPlat.length > 0 ? <>Nothing here matches those filters. <button className="link u" onClick={clearFilters}>Clear filters</button></>
             : searching ? <>No upcoming events match “{search.trim()}”. <button className="link u" onClick={() => onSearch("")}>Clear search</button></>            : tab === "going" ? "Nothing on your calendar yet."
             : tab === "hot" ? "Nothing is selling out right now."
             : feed.length === 0 ? <>No events yet. <Link href="/sources" className="u">Add a source</Link></>
